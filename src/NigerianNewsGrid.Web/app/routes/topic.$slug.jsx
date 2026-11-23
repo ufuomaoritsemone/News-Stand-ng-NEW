@@ -3,6 +3,8 @@ import { useLoaderData, Link } from "react-router";
 import { api, getOptimizedImageUrl } from "../../src/services/api";
 import { formatTimeAgo } from "../../src/services/timeUtils";
 import Footer from "../../src/components/Footer";
+import AdsterraBanner300x250 from "../../src/components/ads/AdsterraBanner300x250";
+import AdsterraNativeBanner from "../../src/components/ads/AdsterraNativeBanner";
 import {
   DEFAULT_OG_IMAGE,
   MIN_TOPIC_ARTICLES_FOR_INDEXING,
@@ -238,6 +240,9 @@ export default function TopicHubPage() {
           </div>
         </section>
 
+        {/* Adsterra 300x250 Display Banner */}
+        <AdsterraBanner300x250 className="adsterra-hub-banner" />
+
         {/* Articles Feed */}
         <section className="topic-articles-section">
           <div className="topic-feed-header">
@@ -341,6 +346,8 @@ export default function TopicHubPage() {
             </div>
           )}
         </section>
+        {/* Adsterra Native Banner 1x1 */}
+        <AdsterraNativeBanner variant="section" className="adsterra-hub-native" />
       </main>
 
       <Footer />

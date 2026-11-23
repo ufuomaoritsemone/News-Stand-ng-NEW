@@ -23,6 +23,19 @@ Projects:
 
 ## Updates
 
+### November 23, 2026 — Full Adsterra Monetization Migration & Multi-Route Web Ad Placement Architecture
+Migrated `NigerianNewsGrid.Web` from Google AdSense to a full **Adsterra** monetization stack across all public news, tracker, and hub routes with strict Core Web Vitals (CLS/LCP) and E-E-A-T trust-page guardrails:
+- **[Centralized Adsterra Config & Policy Guardrails (`src/NigerianNewsGrid.Web/src/config/adsterra.js`)]**:
+  - Provisioned all 4 Adsterra units (`popunder`, `nativeBanner` 1×1, `banner300x250`, and `smartlink`) with per-unit feature flags, `shouldServeLiveAds()` development-mode placeholder protection (`VITE_ENABLE_ADSTERRA_IN_DEV`), and `isAdExcludedRoute()` blocking all programmatic ads on E-E-A-T/legal routes (`/about`, `/editorial-policy`, `/corrections`, `/contact`, `/privacy`, `/terms`, `/ai-disclosure`, `/download`, `/apps`) and the `Saved` bookmarks view.
+- **[SSR-Safe & CWV-Protected Ad Components (`src/NigerianNewsGrid.Web/src/components/ads/`)]**:
+  - `AdsterraPopunder.jsx`: Global deferred Pop-under injector mounted once in `app/root.jsx` using `requestIdleCallback` (2.5s fallback) so it never blocks hydration or mobile LCP; removed the conflicting Google AdSense `<meta>` and `adsbygoogle.js` loader from `app/root.jsx`.
+  - `AdsterraBanner300x250.jsx`: Fixed `300×250` Medium Rectangle rendered inside a sandboxed `<iframe srcDoc>` (isolating `window.atOptions` across React Router SPA navigations) with `IntersectionObserver` lazy activation (`rootMargin: '200px 0px'`) for zero CLS.
+  - `AdsterraNativeBanner.jsx`: Single-instance Native Banner 1×1 (`#container-3f0618b1004911353e59b621864cac9e`) with clean unmount teardown/re-injection across route transitions, `IntersectionObserver` lazy loading, and `.buletin-card` (`card`) / wide (`section`) theme variants (`min-height: 360px`).
+  - `AdsterraSmartlinkCard.jsx`: Transparently labeled `"Sponsored"` partner CTA with `target="_blank" rel="sponsored noopener noreferrer"` and zero script overhead.
+- **[Full Multi-Route Placement Rollout & Styling]**:
+  - Deployed placements across Homepage & Category feeds (`src/App.jsx` — Native 1×1 at Grid Slot 8, Banner 300×250 below `Load More Stories`), Article pages (`app/routes/news.$slug.jsx`), `ReaderDrawer.jsx` (Smartlink card to avoid duplicate banner keys while overlaying Home), Evergreen Trackers (`naira-exchange-rate.jsx`, `fuel-price-nigeria.jsx`, `jamb-waec-news.jsx`, `elections.jsx`), Hub pages (`topic.$slug.jsx`, `state.$slug.jsx`, `source.$slug.jsx`, `story.$slug.jsx`), and the 404 `ErrorBoundary` (`app/root.jsx`), styled with dark/light tokens in `src/styles/index.css`.
+- **[Testing & Verification]**: Verified client + SSR production builds (`npm run build` in `src/NigerianNewsGrid.Web`, client built in 7.08s, SSR built in 1.75s) and ran `oxlint` (`0` errors across 86 files).
+
 ### November 15, 2026 — "News by States" Architecture Overhaul (Canonical Slug Unification, Hybrid Retrieval, Output Caching & Rich State Hub UI)
 Upgraded the regional **News by States** pipeline across `NewsApi`, `NewsScraperService`, and `NigerianNewsGrid.Web` to resolve topic/state slug fragmentation, eliminate the empty seeded-topic trap, add pagination and category filtering, and render the complete state hub experience:
 - **[Canonical State Topic Seeding & Gazetteer Alias Expansion (`NigerianStateRegistry.cs`, `DataSeeder.cs`, `ng-entities.json`)]**:

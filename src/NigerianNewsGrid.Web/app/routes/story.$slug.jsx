@@ -3,6 +3,8 @@ import { useLoaderData, Link, redirect } from "react-router";
 import { api, getOptimizedImageUrl } from "../../src/services/api";
 import { formatTimeAgo, formatFullDate } from "../../src/services/timeUtils";
 import Footer from "../../src/components/Footer";
+import AdsterraBanner300x250 from "../../src/components/ads/AdsterraBanner300x250";
+import AdsterraNativeBanner from "../../src/components/ads/AdsterraNativeBanner";
 import { toAbsoluteImageUrl, buildArticleItemList } from "../utils/seo";
 import {
   ArrowLeft,
@@ -230,6 +232,9 @@ export default function StoryClusterPage() {
           </div>
         </section>
 
+        {/* Adsterra 300x250 Display Banner */}
+        <AdsterraBanner300x250 className="adsterra-hub-banner" />
+
         {/* Multi-Perspective Coverage Section */}
         <section className="cluster-coverage-section">
           <div className="coverage-section-header">
@@ -323,6 +328,8 @@ export default function StoryClusterPage() {
             </p>
           </div>
         </section>
+        {/* Adsterra Native Banner 1x1 */}
+        <AdsterraNativeBanner variant="section" className="adsterra-hub-native" />
       </main>
 
       <Footer />

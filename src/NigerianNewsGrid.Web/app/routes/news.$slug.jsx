@@ -11,6 +11,8 @@ import {
 } from "../../src/services/analytics";
 import { XIcon, WhatsAppIcon } from "../../src/components/SocialIcons";
 import Footer from "../../src/components/Footer";
+import AdsterraBanner300x250 from "../../src/components/ads/AdsterraBanner300x250";
+import AdsterraNativeBanner from "../../src/components/ads/AdsterraNativeBanner";
 import { toAbsoluteImageUrl, buildAuthorNode, MIN_TOPIC_ARTICLES_FOR_INDEXING } from "../utils/seo";
 
 const CommentSection = lazy(() => import("../../src/components/CommentSection"));
@@ -611,6 +613,9 @@ export default function ArticleLandingPage() {
             </p>
           </div>
 
+          {/* Adsterra Mid-Article 300x250 Banner (High-Viewability Zone) */}
+          <AdsterraBanner300x250 className="adsterra-article-banner" />
+
           {/* Social Broadcasting & Action Pill Bar */}
           <div className="article-toolbar-shelf">
             <div className="toolbar-actions-left">
@@ -745,6 +750,9 @@ export default function ArticleLandingPage() {
               </div>
             </section>
           )}
+
+          {/* Adsterra Post-Article Native Banner 1x1 */}
+          <AdsterraNativeBanner variant="section" className="adsterra-article-native" />
 
           {/* Outbound Deep-Link Callout */}
           {safeExternalUrl(article.isSponsored ? (article.sponsorUrl || article.sourceUrl) : (article.sourceUrl || article.url)) && (

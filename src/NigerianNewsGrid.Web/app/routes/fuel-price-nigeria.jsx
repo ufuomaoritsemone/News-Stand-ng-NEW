@@ -4,6 +4,9 @@ import { api } from '../../src/services/api';
 import { formatTimeAgo } from '../../src/services/timeUtils';
 import { getHreflangTags } from '../../src/services/localization';
 import Footer from '../../src/components/Footer';
+import AdsterraBanner300x250 from '../../src/components/ads/AdsterraBanner300x250';
+import AdsterraNativeBanner from '../../src/components/ads/AdsterraNativeBanner';
+import AdsterraSmartlinkCard from '../../src/components/ads/AdsterraSmartlinkCard';
 import {
   Fuel,
   Clock,
@@ -267,6 +270,9 @@ export default function FuelPriceNigeriaPage() {
           </div>
         </section>
 
+        {/* Adsterra 300x250 Display Banner */}
+        <AdsterraBanner300x250 className="adsterra-tracker-banner" />
+
         {/* Editorial Explainer */}
         <section className="tracker-explainer-card">
           <h2 className="explainer-heading">Why Fuel Prices Differ Across Nigerian States</h2>
@@ -328,6 +334,13 @@ export default function FuelPriceNigeriaPage() {
             </div>
           </section>
         )}
+        {/* Adsterra Smartlink & Native Banner 1x1 */}
+        <AdsterraSmartlinkCard
+          compact
+          title="Featured Energy & Mobility Partner Offers"
+          ctaText="Explore Offers"
+        />
+        <AdsterraNativeBanner variant="section" className="adsterra-tracker-native" />
       </main>
 
       <Footer />

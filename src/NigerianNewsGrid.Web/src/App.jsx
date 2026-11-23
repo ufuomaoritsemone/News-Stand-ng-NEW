@@ -18,6 +18,8 @@ import PwaQuickPill from './components/PwaQuickPill';
 import PwaInstallFeedCard from './components/PwaInstallFeedCard';
 import TrendingStoriesSection from './components/TrendingStoriesSection';
 import HeroSpotlightBanner from './components/HeroSpotlightBanner';
+import AdsterraNativeBanner from './components/ads/AdsterraNativeBanner';
+import AdsterraBanner300x250 from './components/ads/AdsterraBanner300x250';
 
 const VideoSection = React.lazy(() => import('./components/VideoSection'));
 const AuthModal = React.lazy(() => import('./components/AuthModal'));
@@ -1112,7 +1114,7 @@ export default function App({ initialData = null, initialCategory = 'All' }) {
                 </div>
               )}
 
-              {/* 4-Column Cards Grid with Placement 1 Sponsored Insertion */}
+              {/* 4-Column Cards Grid with Placement 1 Sponsored Insertion & Adsterra Native Banner Slot 8 */}
               {gridStoriesWithSponsor.length > 0 && (
                 <div className="buletin-cards-grid">
                   {gridStoriesWithSponsor.map((item, index) => (
@@ -1125,6 +1127,9 @@ export default function App({ initialData = null, initialCategory = 'All' }) {
                       />
                       {!isInstalled && isInstallable && index === 3 && activeCategory !== 'Saved' && (
                         <PwaInstallFeedCard onInstall={promptInstall} />
+                      )}
+                      {activeCategory !== 'Saved' && index === 6 && gridStoriesWithSponsor.length >= 7 && (
+                        <AdsterraNativeBanner variant="card" />
                       )}
                     </React.Fragment>
                   ))}
@@ -1144,6 +1149,11 @@ export default function App({ initialData = null, initialCategory = 'All' }) {
                     Load More Stories
                   </button>
                 </div>
+              )}
+
+              {/* Adsterra 300x250 Display Banner (Below the fold — zero LCP impact) */}
+              {activeCategory !== 'Saved' && gridStoriesWithSponsor.length > 0 && (
+                <AdsterraBanner300x250 className="adsterra-home-banner" />
               )}
             </div>
 

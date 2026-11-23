@@ -5,6 +5,8 @@ import { formatTimeAgo } from '../../src/services/timeUtils';
 import { getHreflangTags } from '../../src/services/localization';
 import { paginatedUrl, paginationLinks, MIN_TOPIC_ARTICLES_FOR_INDEXING } from '../utils/seo';
 import Footer from '../../src/components/Footer';
+import AdsterraBanner300x250 from '../../src/components/ads/AdsterraBanner300x250';
+import AdsterraNativeBanner from '../../src/components/ads/AdsterraNativeBanner';
 import {
   MapPin,
   Building,
@@ -281,6 +283,9 @@ export default function StateDetailPage() {
           )}
         </section>
 
+        {/* Adsterra 300x250 Display Banner */}
+        <AdsterraBanner300x250 className="adsterra-hub-banner" />
+
         {/* Related Topics & Regional Entities Bar */}
         {topTopics.length > 0 && (
           <div className="state-topics-bar" aria-label={`Trending topics in ${state.name}`}>
@@ -454,6 +459,8 @@ export default function StateDetailPage() {
             </div>
           </section>
         )}
+        {/* Adsterra Native Banner 1x1 */}
+        <AdsterraNativeBanner variant="section" className="adsterra-hub-native" />
       </main>
 
       <Footer />

@@ -6,6 +6,7 @@ import { shareOnX, shareOnWhatsApp, shareGeneric } from '../services/share';
 import { getRecencyTag, isHotStory } from '../services/articleMetadata';
 import { formatFullDate, cleanEditorialSummary } from '../services/timeUtils';
 import { trackArticleView, trackOutboundClick } from '../services/analytics';
+import AdsterraSmartlinkCard from './ads/AdsterraSmartlinkCard';
 
 const CommentSection = lazy(() => import('./CommentSection'));
 
@@ -940,6 +941,15 @@ export default function ReaderDrawer({
               </div>
             );
           })()}
+
+          {/* Adsterra Smartlink Sponsored Partner Offer (avoids duplicate banner keys when drawer overlays Home) */}
+          {!article.isSponsored && (
+            <AdsterraSmartlinkCard
+              compact
+              title="Explore Curated Partner Offers"
+              ctaText="View Partner Offer"
+            />
+          )}
 
           {/* Interactive Community Comments & Discussion */}
           <Suspense fallback={<div className="skeleton" style={{ minHeight: 180, borderRadius: 12, margin: '2rem 0' }} />}>

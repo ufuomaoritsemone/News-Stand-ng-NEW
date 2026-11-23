@@ -10,6 +10,8 @@ import {
 } from "react-router";
 import "../src/styles/index.css";
 import MobileBottomNav from "../src/components/MobileBottomNav";
+import AdsterraPopunder from "../src/components/ads/AdsterraPopunder";
+import AdsterraSmartlinkCard from "../src/components/ads/AdsterraSmartlinkCard";
 import { GA_MEASUREMENT_ID, GOOGLE_ADS_ID, trackPageView } from "../src/services/analytics";
 
 function AnalyticsTracker() {
@@ -62,13 +64,6 @@ export function Layout({ children }) {
         <meta name="apple-mobile-web-app-title" content="NewsStand NG" />
         {/* Meta Domain Verification */}
         <meta name="facebook-domain-verification" content="x1r7sb21ljsjvb0qi78drx1qksv09u" />
-        {/* Google AdSense */}
-        <meta name="google-adsense-account" content="ca-pub-0810356418854639" />
-        <script
-          async
-          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-0810356418854639"
-          crossOrigin="anonymous"
-        />
         <link
           rel="preload"
           href="/fonts/newsreader-latin.woff2"
@@ -188,6 +183,7 @@ export default function Root() {
   return (
     <>
       <AnalyticsTracker />
+      <AdsterraPopunder />
       <Outlet />
       <MobileBottomNav />
     </>
@@ -236,6 +232,13 @@ export function ErrorBoundary({ error }) {
       >
         Return to Live News Headlines
       </a>
+      <div style={{ marginTop: "2.5rem", textAlign: "left" }}>
+        <AdsterraSmartlinkCard
+          title="Sponsored Partner Spotlight"
+          description="Explore curated offers and services from our advertising partners while you browse."
+          ctaText="Visit Partner"
+        />
+      </div>
     </main>
   );
 }

@@ -5,6 +5,9 @@ import { formatTimeAgo } from '../../src/services/timeUtils';
 import { getHreflangTags } from '../../src/services/localization';
 import { INEC_PARTIES, getAllCandidates, getFrontRunnerParties, getPresidentialTicketCount } from '../../src/data/inecPartiesRegistry';
 import Footer from '../../src/components/Footer';
+import AdsterraBanner300x250 from '../../src/components/ads/AdsterraBanner300x250';
+import AdsterraNativeBanner from '../../src/components/ads/AdsterraNativeBanner';
+import AdsterraSmartlinkCard from '../../src/components/ads/AdsterraSmartlinkCard';
 import {
   Vote,
   Clock,
@@ -403,6 +406,9 @@ export default function ElectionsPage() {
             </div>
           </div>
         </section>
+
+        {/* Adsterra 300x250 Display Banner */}
+        <AdsterraBanner300x250 className="adsterra-tracker-banner" />
 
         {/* Section Navigation Tabs */}
         <div className="election-nav-tabs" role="tablist">
@@ -859,6 +865,13 @@ export default function ElectionsPage() {
             )}
           </section>
         )}
+        {/* Adsterra Smartlink & Native Banner 1x1 */}
+        <AdsterraSmartlinkCard
+          compact
+          title="Featured Partner Offers"
+          ctaText="Explore Offers"
+        />
+        <AdsterraNativeBanner variant="section" className="adsterra-tracker-native" />
       </main>
 
       <Footer />

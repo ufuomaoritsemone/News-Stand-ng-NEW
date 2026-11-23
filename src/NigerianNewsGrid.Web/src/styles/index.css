@@ -12805,3 +12805,230 @@ img {
 
 
 
+
+
+/* ==========================================================================
+   Adsterra Advertising Units (CLS-Protected, Light/Dark Theme Harmonized)
+   ========================================================================== */
+
+.adsterra-banner-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 1.75rem auto;
+  padding: 12px 16px 16px;
+  max-width: 100%;
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-md, 12px);
+}
+
+.adsterra-home-banner {
+  max-width: 360px;
+}
+
+.adsterra-article-banner,
+.adsterra-tracker-banner,
+.adsterra-hub-banner {
+  max-width: 360px;
+}
+
+.adsterra-slot-header {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.adsterra-label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill, 999px);
+  background: rgba(100, 116, 139, 0.12);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.2));
+}
+
+.adsterra-banner-frame-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--bg-elevated, rgba(148, 163, 184, 0.06));
+}
+
+/* Native Banner 1x1 — In-Feed Card Variant (.buletin-cards-grid) */
+.adsterra-native-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 360px;
+  padding: 14px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-md, 12px);
+  overflow: hidden;
+}
+
+/* Native Banner 1x1 — Standalone Section Variant (Article / Tracker / Hub) */
+.adsterra-native-section {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 260px;
+  margin: 2rem auto;
+  padding: 16px 18px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-md, 12px);
+  overflow: hidden;
+}
+
+.adsterra-native-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 200px;
+}
+
+.adsterra-native-container {
+  width: 100%;
+}
+
+.adsterra-native-footer {
+  display: flex;
+  justify-content: center;
+  padding-top: 10px;
+  margin-top: 10px;
+  border-top: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.16));
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  opacity: 0.78;
+}
+
+/* Smartlink Sponsored Partner Offer Card */
+.adsterra-smartlink-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 1.5rem 0;
+  padding: 14px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-left: 3px solid var(--emerald-bright, #10b981);
+  border-radius: var(--radius-md, 12px);
+}
+
+.adsterra-smartlink-card.compact {
+  padding: 12px 14px;
+}
+
+.adsterra-smartlink-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.adsterra-smartlink-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill, 999px);
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--emerald-bright, #10b981);
+}
+
+.adsterra-smartlink-disclosure {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.adsterra-smartlink-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.adsterra-smartlink-text {
+  flex: 1;
+  min-width: 180px;
+}
+
+.adsterra-smartlink-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.adsterra-smartlink-desc {
+  margin: 4px 0 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.adsterra-smartlink-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--emerald-bright, #008751);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.adsterra-smartlink-cta:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+/* Dev-only Placeholder Styling */
+.adsterra-dev-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px;
+  text-align: center;
+  border: 1px dashed var(--border-subtle, rgba(148, 163, 184, 0.35));
+  border-radius: 8px;
+  color: var(--text-muted);
+}
+
+.adsterra-dev-native {
+  width: 100%;
+  min-height: 200px;
+}
+
+.adsterra-dev-tag {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.adsterra-dev-sub {
+  font-size: 0.72rem;
+  opacity: 0.8;
+}
