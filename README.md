@@ -23,6 +23,21 @@ Projects:
 
 ## Updates
 
+### November 25, 2026 — Removed Adsterra Pop-under Ad Unit
+Removed the global Adsterra Pop-under script from `NigerianNewsGrid.Web` while retaining the non-intrusive display, native, leaderboard, and smartlink units:
+- **[Pop-under Removal (`app/root.jsx`, `src/config/adsterra.js`, `src/components/ads/AdsterraPopunder.jsx`)]**:
+  - Deleted `AdsterraPopunder.jsx`, unmounted `<AdsterraPopunder />` from `app/root.jsx`, and removed the `popunder` (`abscloud.org`) entry from `ADSTERRA_CONFIG`.
+- **[Testing & Verification]**: Verified client and SSR production builds (`npm run build`) and confirmed zero remaining Pop-under references.
+
+### November 24, 2026 — Adsterra 728×90 Leaderboard Banner Below Editorial Masthead
+Added a dedicated **Adsterra 728×90 Leaderboard** display unit directly beneath the `WelcomeBanner` ("Real-Time News Summarized, Direct & Timely") section in `NigerianNewsGrid.Web`:
+- **[Adsterra Config & Isolated Leaderboard Component (`src/config/adsterra.js`, `src/components/ads/AdsterraBanner728x90.jsx`)]**:
+  - Registered `ADSTERRA_CONFIG.banner728x90` (`key: 362ca6bc7bb777089eda09a08b7ec896`, `https://bauval.org/22/362ca6bc7bb777089eda09a08b7ec896`).
+  - Built `AdsterraBanner728x90` using an isolated sandboxed `<iframe srcDoc>` (preventing `window.atOptions` collisions with the `300×250` banner on the same page), locked `728×90` dimensions for zero CLS, and a `(min-width: 768px)` viewport guard so mobile screens never overflow or fire wasted impressions.
+- **[Placement & Responsive Styling (`src/App.jsx`, `src/styles/index.css`)]**:
+  - Mounted `<AdsterraBanner728x90 />` immediately below `<WelcomeBanner />` (excluded on `Saved` bookmarks and `Forum` views) with `.adsterra-leaderboard-wrap` and `.adsterra-leaderboard-slot` styles hidden on viewports `< 768px`.
+- **[Testing & Verification]**: Verified client and SSR production builds (`npm run build`) and `oxlint` (`0` errors).
+
 ### November 23, 2026 — Full Adsterra Monetization Migration & Multi-Route Web Ad Placement Architecture
 Migrated `NigerianNewsGrid.Web` from Google AdSense to a full **Adsterra** monetization stack across all public news, tracker, and hub routes with strict Core Web Vitals (CLS/LCP) and E-E-A-T trust-page guardrails:
 - **[Centralized Adsterra Config & Policy Guardrails (`src/NigerianNewsGrid.Web/src/config/adsterra.js`)]**:

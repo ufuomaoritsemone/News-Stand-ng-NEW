@@ -20,6 +20,7 @@ import TrendingStoriesSection from './components/TrendingStoriesSection';
 import HeroSpotlightBanner from './components/HeroSpotlightBanner';
 import AdsterraNativeBanner from './components/ads/AdsterraNativeBanner';
 import AdsterraBanner300x250 from './components/ads/AdsterraBanner300x250';
+import AdsterraBanner728x90 from './components/ads/AdsterraBanner728x90';
 
 const VideoSection = React.lazy(() => import('./components/VideoSection'));
 const AuthModal = React.lazy(() => import('./components/AuthModal'));
@@ -928,11 +929,14 @@ export default function App({ initialData = null, initialCategory = 'All' }) {
 
       {/* 2. Compact Editorial Masthead & Date Strip */}
       {activeCategory !== 'Saved' && !isForum && (
-        <WelcomeBanner
-          brandName="NEWS STAND NG"
-          storyCount={articles.length}
-          activeCategory={activeCategory}
-        />
+        <>
+          <WelcomeBanner
+            brandName="NEWS STAND NG"
+            storyCount={articles.length}
+            activeCategory={activeCategory}
+          />
+          <AdsterraBanner728x90 />
+        </>
       )}
 
       {/* Main Content Area */}

@@ -12828,6 +12828,26 @@ img {
   max-width: 360px;
 }
 
+.adsterra-leaderboard-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.adsterra-leaderboard-slot {
+  margin: 0 auto;
+  padding: 8px 14px 12px;
+  max-width: 760px;
+  width: fit-content;
+}
+
+@media (max-width: 767px) {
+  .adsterra-leaderboard-wrap {
+    display: none;
+  }
+}
+
 .adsterra-article-banner,
 .adsterra-tracker-banner,
 .adsterra-hub-banner {

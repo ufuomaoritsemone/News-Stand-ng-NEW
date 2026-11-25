@@ -10,7 +10,6 @@ import {
 } from "react-router";
 import "../src/styles/index.css";
 import MobileBottomNav from "../src/components/MobileBottomNav";
-import AdsterraPopunder from "../src/components/ads/AdsterraPopunder";
 import AdsterraSmartlinkCard from "../src/components/ads/AdsterraSmartlinkCard";
 import { GA_MEASUREMENT_ID, GOOGLE_ADS_ID, trackPageView } from "../src/services/analytics";
 
@@ -183,7 +182,6 @@ export default function Root() {
   return (
     <>
       <AnalyticsTracker />
-      <AdsterraPopunder />
       <Outlet />
       <MobileBottomNav />
     </>

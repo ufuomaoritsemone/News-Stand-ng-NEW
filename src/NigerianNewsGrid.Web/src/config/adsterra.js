@@ -2,17 +2,13 @@
  * Centralized Adsterra Ad Unit Configuration & Policy Guardrails
  *
  * Units provisioned from Adsterra Publisher Dashboard (News Stand NG):
- *  - Pop-under (global, deferred, excluded from E-E-A-T trust pages)
  *  - Native Banner 1x1 (single-instance per active route due to fixed container ID)
  *  - Banner 300x250 Medium Rectangle (isolated via iframe srcDoc to prevent window.atOptions collisions)
+ *  - Banner 728x90 Leaderboard (desktop/tablet, isolated via iframe srcDoc)
  *  - Smartlink / Direct Link (strictly labeled Sponsored, rel="sponsored noopener noreferrer")
  */
 
 export const ADSTERRA_CONFIG = {
-  popunder: {
-    enabled: true,
-    scriptUrl: 'https://abscloud.org/1/82ee8fae9fa5eee18d71e772b88f725b',
-  },
   nativeBanner: {
     enabled: true,
     scriptUrl: 'https://bauval.org/21/3f0618b1004911353e59b621864cac9e',
@@ -24,6 +20,13 @@ export const ADSTERRA_CONFIG = {
     scriptUrl: 'https://bauval.org/22/a8d9e38629e24cc0c80c87fef5e9293c',
     width: 300,
     height: 250,
+  },
+  banner728x90: {
+    enabled: true,
+    key: '362ca6bc7bb777089eda09a08b7ec896',
+    scriptUrl: 'https://bauval.org/22/362ca6bc7bb777089eda09a08b7ec896',
+    width: 728,
+    height: 90,
   },
   smartlink: {
     enabled: true,
