@@ -23,6 +23,12 @@ Projects:
 
 ## Updates
 
+### December 20, 2026 — Fixed GitHub Actions CI Test Failures (`ArticlesSeoEndpointTests` & `ImageProxyEndpointTests`)
+Resolved two unit/integration test regressions causing GitHub Actions CI failures in `tests/NewsApi.Tests`:
+- **[`ArticlesSeoEndpointTests.cs`]**: Updated `GetBySlug_ReturnsOk_WithArticleDetailDto_AndNoRawContent` to assert `Assert.Null(detail.Content)` instead of checking via reflection that `ArticleDetailDto` has no `Content` property, aligning with `ArticlesController.GetBySlug` (`Content = article.IsSponsored ? article.Content : null`) where `Content` is intentionally populated only for sponsored stories and strictly `null` for aggregated news.
+- **[`ImageProxyEndpointTests.cs`]**: Fixed deterministic slug collision (`ta-gardens-launch-{id[..6]}` always evaluating to `ta-gardens-launch-sponso`) by slicing the trailing GUID suffix (`id[^6..]`) so repeated test runs do not violate the `Articles.Slug` unique constraint.
+- **[Testing & Verification]**: Ran full `NewsApi.Tests` suite — **110/110 passing (0 failed)**.
+
 ### December 20, 2026 — Sponsored Post Image Proxy Dynamic Allowlist & Full-Article AI Summarization Exclusion
 Fixed external corporate sponsor image loading (such as `https://tagardens.com/Images/TAGardens%201.jpg`) and completely disabled AI summarization for Sponsored posts so partner press releases render verbatim across Web and MAUI:
 - **[Backend Image Proxy & AI Exclusion (`src/NewsApi`)]**:

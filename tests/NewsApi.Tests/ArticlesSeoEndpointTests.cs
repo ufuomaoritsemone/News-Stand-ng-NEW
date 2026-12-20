@@ -161,9 +161,8 @@ public class ArticlesSeoEndpointTests
         Assert.Equal(article.Source, detail.Source);
         Assert.Equal(article.Url, detail.SourceUrl);
 
-        // Verification of aggregator copyright compliance: detail model must not expose raw Content
-        var contentProp = typeof(ArticleDetailDto).GetProperty("Content");
-        Assert.Null(contentProp);
+        // Verification of aggregator copyright compliance: non-sponsored articles must never expose raw Content
+        Assert.Null(detail.Content);
 
         // Verification of SEO thin-content protection: GetBySlug must always synthesize/return Enrichment
         Assert.NotNull(detail.Enrichment);

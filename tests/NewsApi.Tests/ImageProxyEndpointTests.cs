@@ -90,7 +90,7 @@ public class ImageProxyEndpointTests
             {
                 Id = id,
                 Title = "TA Gardens Estate Launch",
-                Slug = $"ta-gardens-launch-{id[..6]}",
+                Slug = $"ta-gardens-launch-{id[^6..]}",
                 ImageUrl = sponsorImageUrl,
                 IsSponsored = true,
                 SponsorName = "TA Gardens",
