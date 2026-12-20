@@ -59,7 +59,10 @@ export async function loader({ params }) {
   }
 
   try {
-    const story = await api.getStoryBySlug(slug);
+    const [story, recapBacklinks] = await Promise.all([
+      api.getStoryBySlug(slug),
+      api.getRecapBacklinks({ storyClusterSlug: slug }).catch(() => []),
+    ]);
     if (!story) {
       throw new Response("Story Cluster Not Found", { status: 404 });
     }
@@ -68,7 +71,7 @@ export async function loader({ params }) {
       return redirect(`/story/${story.redirectSlug}`, 301);
     }
 
-    return { story };
+    return { story, recapBacklinks: Array.isArray(recapBacklinks) ? recapBacklinks : [] };
   } catch (err) {
     if (err instanceof Response) throw err;
     console.warn(`[SSR Story Cluster Loader] Failed for slug '${slug}':`, err.message);
@@ -78,7 +81,7 @@ export async function loader({ params }) {
 }
 
 export default function StoryClusterPage() {
-  const { story } = useLoaderData();
+  const { story, recapBacklinks = [] } = useLoaderData();
 
   const storyItemList = buildArticleItemList(
     (story.articles || []).map((a) => ({ slug: a.slug, id: a.articleId, title: a.title }))
@@ -189,6 +192,30 @@ export default function StoryClusterPage() {
 
           {story.summary && (
             <p className="cluster-main-summary">{story.summary}</p>
+          )}
+
+          {recapBacklinks.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+              <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--accent-primary, #e11d48)' }}>
+                Featured in Weekly Recap:
+              </span>
+              {recapBacklinks.map((r) => (
+                <Link
+                  key={r.slug}
+                  to={`/recap/${r.slug}`}
+                  style={{
+                    fontSize: '0.82rem',
+                    padding: '0.25rem 0.65rem',
+                    borderRadius: '999px',
+                    border: '1px solid var(--border-color, rgba(255,255,255,0.16))',
+                    textDecoration: 'none',
+                    color: 'inherit',
+                  }}
+                >
+                  {r.title}
+                </Link>
+              ))}
+            </div>
           )}
 
           {/* Source Diversity Gauge */}

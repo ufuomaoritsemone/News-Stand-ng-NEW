@@ -1,0 +1,122 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using NigerianNewsGrid.Client;
+using NigerianNewsGrid.Client.Models;
+using Xunit;
+
+namespace NewsApiClientTests;
+
+public class RecapClientTests
+{
+    private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(responder(request));
+    }
+
+    [Fact]
+    public async Task GetLatestRecapAsync_DeserializesWeeklyRecapDtoCorrectly()
+    {
+        var sample = new WeeklyRecapDto(
+            Id: "recap-1",
+            WeekKey: "2026-W50",
+            Slug: "nigeria-news-recap-dec-7-13-2026",
+            Title: "Nigeria Weekly News Recap: Dec 7–13, 2026",
+            MetaDescription: "Original weekly synthesis of Nigeria's top stories.",
+            WeekStartUtc: new DateTime(2026, 12, 7, 0, 0, 0, DateTimeKind.Utc),
+            WeekEndUtc: new DateTime(2026, 12, 13, 17, 0, 0, DateTimeKind.Utc),
+            EditorialIntro: "A decisive week for fiscal policy and energy markets.",
+            EditorNote: null,
+            AuthorName: "News Stand NG Editorial Desk",
+            AuthorRole: "Editorial Team",
+            ReviewedBy: null,
+            ReviewedAtUtc: null,
+            AutoPublishAtUtc: null,
+            IsAutoPublished: false,
+            ScriptText: "Welcome to News Stand NG.",
+            AudioUrl: "https://cdn.newsstand.ng/audio/w50.mp3",
+            AudioDurationSeconds: 180,
+            VideoUrl: null,
+            ThumbnailUrl: null,
+            MediaStatus: "Ready",
+            Status: "Published",
+            GeneratedAtUtc: DateTime.UtcNow,
+            PublishedAtUtc: DateTime.UtcNow,
+            UpdatedAtUtc: DateTime.UtcNow,
+            Categories:
+            [
+                new RecapCategoryGroupDto("Politics",
+                [
+                    new RecapItemDto(
+                        "item-1", "tax-reform-bill-advances", "Politics", 1, "Tax Reform Bill Advances",
+                        "Summary", "Paragraph 1 narrative.\n\nParagraph 2 context.", ["Tax Reform", "Politics"], "Gemini-Grounded",
+                        true, DateTime.UtcNow.AddDays(-10),
+                        "Started last week", "Passed second reading", "Heads to committee",
+                        [new RecapTimelineStepDto("Dec 10", "Passed second reading", "Punch")],
+                        "Script", 4, 6, 18.5, "cluster-1", "tax-reform-bill", "art-1", "tax-bill-1", null, DateTime.UtcNow)
+                ])
+            ],
+            Personalities:
+            [
+                new RecapPersonalityDto(
+                    "p-1", "t-1", "bola-tinubu", "Bola Tinubu", "President", "Politics",
+                    1, 12, 4, "Led fiscal consultations.", "Bill advances to committee.", "Script", null, ["cluster-1"])
+            ]);
+
+        var json = JsonSerializer.Serialize(sample, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        var client = new NigerianNewsGrid.Client.NewsApiClient(new HttpClient(new StubHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            })))
+        {
+            BaseUrl = "https://api.newsstand.ng"
+        };
+
+        var result = await client.GetLatestRecapAsync("Politics");
+
+        Assert.NotNull(result);
+        Assert.Equal("2026-W50", result!.WeekKey);
+        Assert.Equal("nigeria-news-recap-dec-7-13-2026", result.Slug);
+        Assert.Single(result.Categories);
+        Assert.True(result.Categories[0].Items[0].IsMultiWeekThread);
+        Assert.Single(result.Personalities);
+        Assert.Equal("Bola Tinubu", result.Personalities[0].Name);
+    }
+
+    [Fact]
+    public async Task GetRecapEditionsAsync_DeserializesArchivePageCorrectly()
+    {
+        var page = new RecapEditionsPageDto(
+            Editions:
+            [
+                new RecapEditionSummaryDto(
+                    "recap-1", "2026-W50", "nigeria-news-recap-dec-7-13-2026",
+                    "Nigeria Weekly News Recap", "Desc",
+                    DateTime.UtcNow.AddDays(-7), DateTime.UtcNow,
+                    "News Stand NG Editorial Desk", "Published", "None",
+                    false, null, DateTime.UtcNow, DateTime.UtcNow, 12, 6, null)
+            ],
+            Page: 1,
+            PageSize: 12,
+            TotalCount: 1,
+            TotalPages: 1);
+
+        var json = JsonSerializer.Serialize(page, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        var client = new NigerianNewsGrid.Client.NewsApiClient(new HttpClient(new StubHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            })))
+        {
+            BaseUrl = "https://api.newsstand.ng"
+        };
+
+        var result = await client.GetRecapEditionsAsync(1, 12);
+
+        Assert.NotNull(result);
+        Assert.Single(result!.Editions);
+        Assert.Equal("nigeria-news-recap-dec-7-13-2026", result.Editions[0].Slug);
+    }
+}

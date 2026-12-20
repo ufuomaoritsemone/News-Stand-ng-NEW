@@ -114,4 +114,16 @@ public partial class MainPage : ContentPage
             Debug.WriteLine($"[MainPage] ApplyNewStories error: {ex.Message}");
         }
     }
+
+    private async void OnOpenWeeklyRecapTapped(object? sender, EventArgs e)
+    {
+        try
+        {
+            await Shell.Current.GoToAsync("recap");
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[MainPage] Recap navigation error: {ex.Message}");
+        }
+    }
 }

@@ -72,6 +72,9 @@ public partial class NewsDbContext : DbContext
     public DbSet<ArticleEnrichment> ArticleEnrichments { get; set; } = null!;
     public DbSet<MarketDataRecord> MarketDataRecords { get; set; } = null!;
     public DbSet<SystemSetting> SystemSettings { get; set; } = null!;
+    public DbSet<WeeklyRecap> WeeklyRecaps { get; set; } = null!;
+    public DbSet<WeeklyRecapItem> WeeklyRecapItems { get; set; } = null!;
+    public DbSet<WeeklyRecapPersonality> WeeklyRecapPersonalities { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -239,6 +242,40 @@ public partial class NewsDbContext : DbContext
             entity.HasKey(s => s.Key);
             entity.Property(s => s.Key).HasMaxLength(150);
             entity.Property(s => s.Category).HasMaxLength(50);
+        });
+
+        modelBuilder.Entity<WeeklyRecap>(entity =>
+        {
+            entity.HasIndex(r => r.WeekKey).IsUnique();
+            entity.HasIndex(r => r.Slug).IsUnique();
+            entity.HasIndex(r => r.Status);
+            entity.HasIndex(r => r.PublishedAtUtc);
+            entity.HasIndex(r => r.WeekStartUtc);
+            entity.HasIndex(r => r.AutoPublishAtUtc);
+        });
+
+        modelBuilder.Entity<WeeklyRecapItem>(entity =>
+        {
+            entity.HasIndex(i => new { i.WeeklyRecapId, i.Category, i.Rank });
+            entity.HasIndex(i => new { i.WeeklyRecapId, i.Slug });
+            entity.HasIndex(i => i.StoryClusterSlug);
+            entity.HasIndex(i => i.StoryClusterId);
+
+            entity.HasOne(i => i.WeeklyRecap)
+                .WithMany(r => r.Items)
+                .HasForeignKey(i => i.WeeklyRecapId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<WeeklyRecapPersonality>(entity =>
+        {
+            entity.HasIndex(p => new { p.WeeklyRecapId, p.Rank });
+            entity.HasIndex(p => p.TopicSlug);
+
+            entity.HasOne(p => p.WeeklyRecap)
+                .WithMany(r => r.Personalities)
+                .HasForeignKey(p => p.WeeklyRecapId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 

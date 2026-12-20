@@ -30,12 +30,13 @@ export function meta({ data }) {
 
 export async function loader() {
   try {
-    const [articlesData, categories, sources, sponsored, trendingStoriesData] = await Promise.all([
+    const [articlesData, categories, sources, sponsored, trendingStoriesData, latestRecap] = await Promise.all([
       api.getArticles({ pageSize: 24 }).catch(() => []),
       api.getCategories().catch(() => []),
       api.getSources().catch(() => []),
       api.getSponsoredArticles().catch(() => []),
       api.getTrendingStories({ limit: 6, windowHours: 24 }).catch(() => ({ stories: [] })),
+      api.getLatestRecap().catch(() => null),
     ]);
 
     const articles = Array.isArray(articlesData)
@@ -52,6 +53,7 @@ export async function loader() {
       initialSources: Array.isArray(sources) && sources.length > 0 ? sources : null,
       initialSponsored: Array.isArray(sponsored) ? sponsored : [],
       initialTrendingStories: trendingStories,
+      initialRecap: latestRecap || null,
     };
   } catch (err) {
     console.warn("[SSR Home Loader] Error:", err.message);
@@ -61,6 +63,7 @@ export async function loader() {
       initialSources: null,
       initialSponsored: [],
       initialTrendingStories: [],
+      initialRecap: null,
     };
   }
 }

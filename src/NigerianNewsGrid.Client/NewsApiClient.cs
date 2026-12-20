@@ -636,6 +636,105 @@ public class NewsApiClient
         }
     }
 
+    /// <summary>
+    /// Fetches the latest published Weekly News Recap edition, optionally filtered by category.
+    /// </summary>
+    public async Task<WeeklyRecapDto?> GetLatestRecapAsync(
+        string? category = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var normalizedBaseUrl = NormalizeBaseUrl(BaseUrl);
+            var builder = new UriBuilder(new Uri(new Uri(normalizedBaseUrl), "api/v1/recap/latest"));
+            if (!string.IsNullOrWhiteSpace(category))
+            {
+                var query = System.Web.HttpUtility.ParseQueryString(builder.Query);
+                query["category"] = category.Trim();
+                builder.Query = query.ToString();
+            }
+
+            var response = await _httpClient.GetAsync(builder.Uri, cancellationToken);
+            if (!response.IsSuccessStatusCode) return null;
+
+            return await response.Content.ReadFromJsonAsync<WeeklyRecapDto>(JsonOptions, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"⚠️ [NewsApiClient] Latest recap fetch error: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Fetches a specific published Weekly News Recap edition by slug or week key.
+    /// </summary>
+    public async Task<WeeklyRecapDto?> GetRecapBySlugAsync(
+        string slug,
+        string? category = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(slug)) return null;
+
+        try
+        {
+            var normalizedBaseUrl = NormalizeBaseUrl(BaseUrl);
+            var builder = new UriBuilder(new Uri(new Uri(normalizedBaseUrl), $"api/v1/recap/{Uri.EscapeDataString(slug.Trim())}"));
+            if (!string.IsNullOrWhiteSpace(category))
+            {
+                var query = System.Web.HttpUtility.ParseQueryString(builder.Query);
+                query["category"] = category.Trim();
+                builder.Query = query.ToString();
+            }
+
+            var response = await _httpClient.GetAsync(builder.Uri, cancellationToken);
+            if (!response.IsSuccessStatusCode) return null;
+
+            return await response.Content.ReadFromJsonAsync<WeeklyRecapDto>(JsonOptions, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"⚠️ [NewsApiClient] Recap '{slug}' fetch error: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Fetches a paginated archive of published Weekly News Recap editions.
+    /// </summary>
+    public async Task<RecapEditionsPageDto?> GetRecapEditionsAsync(
+        int page = 1,
+        int pageSize = 12,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var normalizedBaseUrl = NormalizeBaseUrl(BaseUrl);
+            var uri = new Uri(new Uri(normalizedBaseUrl), $"api/v1/recap/editions?page={Math.Max(1, page)}&pageSize={Math.Clamp(pageSize, 1, 50)}");
+            var response = await _httpClient.GetAsync(uri, cancellationToken);
+            if (!response.IsSuccessStatusCode) return null;
+
+            return await response.Content.ReadFromJsonAsync<RecapEditionsPageDto>(JsonOptions, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"⚠️ [NewsApiClient] Recap editions fetch error: {ex.Message}");
+            return null;
+        }
+    }
+
     private static string NormalizeBaseUrl(string baseUrl)
     {
         return string.IsNullOrWhiteSpace(baseUrl) ? DefaultProductionUrl : baseUrl.Trim().TrimEnd('/');

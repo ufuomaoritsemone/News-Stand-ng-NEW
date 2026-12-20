@@ -47,12 +47,12 @@ export default function ArticleCard({
     }
   };
 
-  // Estimate reading time & Quick Read status
-  const hasAi = Boolean(article.hasAiSummary || article.aiSummary);
+  // Estimate reading time & Quick Read status (AI disabled for sponsored posts)
+  const hasAi = !isSponsored && Boolean(article.hasAiSummary || article.aiSummary);
   const wordCount = (article.content || article.summary || article.title || '').split(/\s+/).length;
   const readMinutes = Math.round(wordCount / 180);
   const readTimeLabel = hasAi ? '⚡ Quick read' : (wordCount < 50 ? 'Quick read' : `${Math.max(1, readMinutes)} min read`);
-  const displaySummary = article.aiSummary || article.summary;
+  const displaySummary = isSponsored ? article.summary : (article.aiSummary || article.summary);
 
   const articlePermalink = article.slug ? `/news/${article.slug}` : `/news/${article.id}`;
 
@@ -85,9 +85,16 @@ export default function ArticleCard({
             width="400"
             height="225"
             onError={(e) => {
-              e.target.onerror = null;
-              e.target.srcset = '';
-              e.target.src = DEFAULT_EDITORIAL_IMAGE;
+              const direct = safeExternalUrl(article.imageUrl);
+              if (direct && !e.currentTarget.dataset.fallbackTried) {
+                e.currentTarget.dataset.fallbackTried = '1';
+                e.currentTarget.srcset = '';
+                e.currentTarget.src = direct;
+                return;
+              }
+              e.currentTarget.onerror = null;
+              e.currentTarget.srcset = '';
+              e.currentTarget.src = DEFAULT_EDITORIAL_IMAGE;
             }}
           />
         </Link>
@@ -170,7 +177,7 @@ export default function ArticleCard({
         {/* Sans-serif Summary */}
         {displaySummary && (
           <p className="buletin-card-summary">
-            {article.aiSummary && <span className="card-summary-ai-tag">Quick Read: </span>}
+            {!isSponsored && article.aiSummary && <span className="card-summary-ai-tag">Quick Read: </span>}
             {cleanEditorialSummary(displaySummary)}
           </p>
         )}
@@ -179,7 +186,7 @@ export default function ArticleCard({
         <div className="buletin-card-footer">
           {/* Row 1: Quick read, Discuss, Full read */}
           <div className="card-footer-row card-footer-row-primary">
-            {/* Quick read button */}
+            {/* Quick read / Sponsored Read Story button */}
             <div className="btn-callout-wrapper action-flex-item">
               <button
                 type="button"
@@ -188,14 +195,16 @@ export default function ArticleCard({
                   e.stopPropagation();
                   if (onSelectStory) onSelectStory(article);
                 }}
-                aria-label="Open AI Quick Read"
+                aria-label={isSponsored ? 'Read Sponsored Story' : 'Open AI Quick Read'}
               >
-                <Sparkles size={13} className="btn-action-icon" />
-                <span>Quick read</span>
+                {!isSponsored && <Sparkles size={13} className="btn-action-icon" />}
+                <span>{isSponsored ? 'Read story' : 'Quick read'}</span>
               </button>
               <div className="btn-callout top">
-                <span className="btn-callout-title">⚡ AI Quick Read</span>
-                <span className="btn-callout-desc">Open executive briefing & key takeaways</span>
+                <span className="btn-callout-title">{isSponsored ? 'Sponsored Briefing' : '⚡ AI Quick Read'}</span>
+                <span className="btn-callout-desc">
+                  {isSponsored ? 'Read full partner article in-app' : 'Open executive briefing & key takeaways'}
+                </span>
               </div>
             </div>
 

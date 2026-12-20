@@ -230,6 +230,12 @@ public partial class ArticleEnrichmentService(
             return null;
         }
 
+        if (article.IsSponsored)
+        {
+            _logger.LogInformation("Skipping AI enrichment for sponsored article {ArticleId} ('{Title}')", article.Id, article.Title);
+            return null;
+        }
+
         var knownEntities = article.ArticleTopics
             .Where(at => at.Topic != null)
             .Select(at => at.Topic!.Name)

@@ -17,6 +17,7 @@ import IosInstallModal from './components/IosInstallModal';
 import PwaQuickPill from './components/PwaQuickPill';
 import PwaInstallFeedCard from './components/PwaInstallFeedCard';
 import TrendingStoriesSection from './components/TrendingStoriesSection';
+import NewsRecapSection from './components/NewsRecapSection';
 import HeroSpotlightBanner from './components/HeroSpotlightBanner';
 import AdsterraNativeBanner from './components/ads/AdsterraNativeBanner';
 import AdsterraBanner300x250 from './components/ads/AdsterraBanner300x250';
@@ -139,6 +140,7 @@ export default function App({ initialData = null, initialCategory = 'All' }) {
   // Data States
   const [articles, setArticles] = useState(() => initialData?.initialArticles || []);
   const [trendingStories, setTrendingStories] = useState(() => initialData?.initialTrendingStories || []);
+  const [latestRecap, setLatestRecap] = useState(() => initialData?.initialRecap || null);
   const [isOfflineCached, setIsOfflineCached] = useState(false);
   const [cachedTime, setCachedTime] = useState('');
   const [hasNewStoriesAlert, setHasNewStoriesAlert] = useState(false);
@@ -429,6 +431,14 @@ export default function App({ initialData = null, initialCategory = 'All' }) {
         .then((data) => {
           const list = Array.isArray(data?.stories) ? data.stories : (Array.isArray(data) ? data : []);
           if (list.length > 0) setTrendingStories(list);
+        })
+        .catch(() => {});
+    }
+
+    if (!latestRecap) {
+      api.getLatestRecap()
+        .then((res) => {
+          if (res?.slug) setLatestRecap(res);
         })
         .catch(() => {});
     }
@@ -966,6 +976,11 @@ export default function App({ initialData = null, initialCategory = 'All' }) {
             stories={effectiveTrendingStories}
             onSelectStory={openArticle}
           />
+        )}
+
+        {/* Original Weekly News Recap Section */}
+        {activeCategory === 'All' && !isForum && !isTopVideos && !isNewsVideos && latestRecap && (
+          <NewsRecapSection recap={latestRecap} />
         )}
 
         {/* Category Filter Pills Bar */}

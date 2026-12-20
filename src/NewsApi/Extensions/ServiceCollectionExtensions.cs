@@ -64,6 +64,12 @@ public static class ServiceCollectionExtensions
             options.AddPolicy("PublicSources", builder => builder
                 .Expire(TimeSpan.FromSeconds(600))
                 .Tag("sources"));
+
+            // Weekly News Recap editorial editions (180 seconds)
+            options.AddPolicy("PublicRecap", builder => builder
+                .Expire(TimeSpan.FromSeconds(180))
+                .SetVaryByQuery("category", "page", "pageSize", "storyClusterSlug", "topicSlug")
+                .Tag("recap"));
         });
         services.AddHttpClient();
         services.AddHttpClient("ImageProxy", client =>
@@ -123,6 +129,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAiAuditLogger, AiAuditLogger>();
         services.AddScoped<IArticleEnrichmentService, ArticleEnrichmentService>();
 
+        // Weekly News Recap editorial synthesis & review workflow
+        services.AddScoped<IRecapService, RecapService>();
+
         // Search Console API & Crawl Diagnostics (Phase 9)
         services.AddScoped<ISearchConsoleService, SearchConsoleService>();
 
@@ -137,6 +146,7 @@ public static class ServiceCollectionExtensions
         services.AddHostedService<StoryClusteringBackgroundService>();
         services.AddHostedService<ArticleEnrichmentBackgroundService>();
         services.AddHostedService<MarketDataBackgroundService>();
+        services.AddHostedService<RecapBackgroundService>();
         services.AddHostedService(sp => sp.GetRequiredService<SeoMonitoringBackgroundService>());
 
         return services;

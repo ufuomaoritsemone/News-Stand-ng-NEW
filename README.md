@@ -23,6 +23,49 @@ Projects:
 
 ## Updates
 
+### December 20, 2026 — Sponsored Post Image Proxy Dynamic Allowlist & Full-Article AI Summarization Exclusion
+Fixed external corporate sponsor image loading (such as `https://tagardens.com/Images/TAGardens%201.jpg`) and completely disabled AI summarization for Sponsored posts so partner press releases render verbatim across Web and MAUI:
+- **[Backend Image Proxy & AI Exclusion (`src/NewsApi`)]**:
+  - Updated `ImageProxyController.cs` to supplement the static publisher `AllowedDomains` list with a 60-second cached dynamic allowlist of hosts registered on `IsSponsored == true` articles in `NewsDbContext` (while retaining all SSRF protections against loopback, private IPv4/IPv6, and link-local ranges), with immediate cache invalidation (`InvalidateSponsorHostCache()`) on sponsored campaign create/update/delete in `ArticleIngestionService.cs`.
+  - Added URL space/encoding normalization (`NormalizeImageUrl`) in `ArticleIngestionService.cs` and ensured `MapToArticleDto` strips AI summary/enrichment fields and includes full `Content` for sponsored posts.
+  - Added `IsSponsored` guards in `ArticleEnrichmentService.EnrichArticleAsync` and `ArticlesController` (`GetArticleById`, `GetBySlug`, `GetOrGenerateAiSummary`, `EnrichArticle`, `GetArticleEnrichment`), returning `SPONSORED_AI_DISABLED` on AI endpoints and populating `ArticleDetailDto.Content` exclusively for sponsored posts.
+- **[Web Frontend (`src/NigerianNewsGrid.Web`)]**:
+  - Updated `ReaderDrawer.jsx` and `app/routes/news.$slug.jsx` to skip AI enrichment requests and hide all AI Quick Read / Executive Briefing / Key Takeaways / FAQ sections for sponsored posts, rendering their full unabridged `content` paragraphs directly instead.
+  - Updated `ArticleCard.jsx`, `HeroCarousel.jsx`, `HeroStory.jsx`, `ReaderDrawer.jsx`, and `news.$slug.jsx` with a one-time direct-URL image fallback (`safeExternalUrl(article.imageUrl)`) before falling back to stock/hidden images, and updated sponsored card action labels from `"Quick read"` to `"Read story"`.
+- **[MAUI Mobile App (`NigerianNewGrid`)]**:
+  - Updated `ArticleViewModel.cs` and `ArticleWebPage.xaml` to bypass `EnsureAiSummaryPresent` and `/ai-summary` hydration for sponsored posts, suppress the AI Executive Briefing card, and render full sponsored `Paragraphs` verbatim alongside a dedicated partner outbound CTA.
+- **[Testing & Verification]**: Added `GetOptimizedImage_SponsoredHostWithEncodedSpace_ReturnsWebp`, `GetOptimizedImage_UnregisteredExternalHost_ReturnsForbidden` (`ImageProxyEndpointTests.cs`), and `SponsoredArticle_SkipsAiEnrichment_AndReturnsFullContentOnBySlug` (`ArticleEnrichmentTests.cs`) — `11/11` passing.
+
+### December 17, 2026 — Per-Story Gemini Storytelling, Google Search Grounding & Standalone Recap Story Pages
+Upgraded the Weekly News Recap pipeline so every recapped story is sent to **Gemini** to craft a unique storytelling headline and 3–4 paragraph (~200–300 word) magazine-style narrative body (`StoryBody`), published both inline on `/recap/{edition-slug}` and on dedicated canonical story URLs (`/recap/{edition-slug}/{story-slug}`):
+- **[Per-Story Gemini Storytelling & Grounding (`src/NewsApi`)]**:
+  - Extended `WeeklyRecapItem` (`WeeklyRecap.cs`, `RecapDtos.cs`, `NewsDbContext.cs`, `DbInitializer.cs`) with `Slug`, `StoryBody`, `KeywordsJson`, and `NarrativeEngine` (`Gemini-Grounded`, `Gemini`, `Extractive-Fallback`), including automatic `ALTER TABLE ... ADD COLUMN` upgrades for existing PostgreSQL and SQLite databases.
+  - Refactored `RecapService.cs` to dispatch throttled per-story Gemini calls (`SemaphoreSlim(3, 3)`) fed with multi-source headlines, excerpts, `ArticleEnrichment` facts, and internal full `Article.Content` (capped safely per cluster), with **Google Search grounding** (`tools: [{ "google_search": {} }]`) strictly anchored to extracted story keywords and automatic retry without search grounding if unsupported.
+  - Added `GET /api/v1/recap/{slug}/stories/{storySlug}`, `POST /api/v1/recap/admin/{id}/items/{itemId}/rewrite`, `StorySlugs` in `/api/v1/recap/sitemap`, and `IndexNow` submission of all individual `/recap/{edition-slug}/{story-slug}` URLs on publish.
+- **[AdminDashboard Per-Story Editorial Controls (`src/AdminDashboard`)]**:
+  - Updated `Pages/Recaps.cshtml` and `Pages/Recaps.cshtml.cs` with a multi-line `StoryBody` editor, `NarrativeEngine` badge, keyword pills, canonical story URL preview, and a per-story **"Rewrite with Gemini"** button.
+- **[Website Standalone Story Pages, Sitemap & MAUI UI (`src/NigerianNewsGrid.Web`, `src/NigerianNewsGrid.Client`, `NigerianNewGrid`)]**:
+  - Added `app/routes/recap.$slug.$storySlug.jsx` (`/recap/:slug/:storySlug`) with `AnalysisNewsArticle` (linked via `isPartOf` to the parent weekly edition) + `BreadcrumbList` JSON-LD, multi-paragraph `StoryBody`, 14-day timeline steps, and previous/next story navigation.
+  - Updated `RecapEditionView.jsx` and `RecapPage.xaml` to render the full storytelling `StoryBody` inline, and updated `sitemap-recaps[.]xml.jsx` to index every `/recap/{edition-slug}/{story-slug}`.
+- **[Testing & Verification]**: Expanded `RecapServiceTests.cs` (`5/5` passing, including mocked Gemini payload verification for full body + keywords + `google_search` grounding, standalone story endpoint, sitemap, and `IndexNow`) and `RecapClientTests.cs` (`2/2` passing), and verified clean builds across `NewsApi`, `NigerianNewsGrid.Client`, and `AdminDashboard`.
+
+### December 16, 2026 — Original Weekly News Recap Editorial Pipeline, Admin Review Desk, Web SEO & Mobile Experience
+Implemented the end-to-end **Weekly News Recap** feature across `NewsApi`, `AdminDashboard`, `NigerianNewsGrid.Client`, `NigerianNewsGrid.Web`, and `NigerianNewGrid` (.NET MAUI) to strengthen organic SEO authority and Google E-E-A-T with original, editorially reviewed weekly synthesis:
+- **[Backend Data Model, 14-Day Synthesis Pipeline & API (`src/NewsApi`)]**:
+  - Added `WeeklyRecap`, `WeeklyRecapItem`, and `WeeklyRecapPersonality` entities (`Models/WeeklyRecap.cs`, `Models/RecapDtos.cs`), wired EF Core mappings in `NewsDbContext.cs`, and added PostgreSQL + SQLite table DDL in `DbInitializer.cs`.
+  - Implemented `IRecapService` / `RecapService.cs` with 3-stage synthesis: (1) 7-day story ranking across core categories (`Politics`, `Business`, `Entertainment`, `International`, `Other`) with 14-day multi-week thread detection via cluster continuity, `ArticleTopic` overlap, and `ArticleEmbedding` cosine similarity ($\ge 0.78$); (2) prominent personality extraction (5–8 people/week); and (3) grounded Gemini JSON synthesis with deterministic extractive fallback and narration-ready `ScriptText` / `ScriptSegment` persistence for future audio/video generation.
+  - Implemented `RecapBackgroundService.cs` on WAT (UTC+1): auto-generates `PendingReview` drafts every **Sunday 6:00 PM WAT**, auto-publishes unreviewed drafts after a configurable 12-hour window (**Monday 6:00 AM WAT**) under `"News Stand NG Editorial Desk"`, and pings `IIndexNowService` upon publication.
+  - Added `RecapController.cs` (`/api/v1/recap/latest`, `/editions`, `/{slug}`, `/sitemap`, `/backlinks`, plus API-key protected `/admin/list`, `/admin/{id}`, `/generate`, `/admin/{id}/publish`, and `PATCH /{id}/media`), OutputCache `"PublicRecap"` policy, ETag headers, and `ApiKeyMiddleware.cs` protection for `/api/v1/recap/admin`.
+- **[Admin Editorial Review Desk (`src/AdminDashboard`)]**:
+  - Added `/Recaps` (`Pages/Recaps.cshtml`, `Pages/Recaps.cshtml.cs`, sidebar entry in `Pages/Shared/_Layout.cshtml`) with a `PendingReview` / `Published` editions queue, manual draft generator, editor byline (`AuthorName`, `AuthorRole`, `EditorNote`) & inline Story Arc / Personality editing, and one-click `"Approve & Publish"`.
+- **[Shared Client & MAUI Mobile App (`src/NigerianNewsGrid.Client`, `NigerianNewGrid`)]**:
+  - Added `RecapModels.cs` and `GetLatestRecapAsync`, `GetRecapBySlugAsync`, and `GetRecapEditionsAsync` to `NewsApiClient.cs`.
+  - Added `RecapPage.xaml`, `RecapPage.xaml.cs`, `RecapViewModel.cs`, offline JSON caching in `NewsPersistenceService.cs`, `"recap"` Shell route registration, and featured **Weekly News Recap** entry banners on `MainPage.xaml` and `DiscoverPage.xaml` (preserving the 4-tab `AppShell.xaml`).
+- **[Website SSR, Structured Data & Indexing (`src/NigerianNewsGrid.Web`)]**:
+  - Added `NewsRecapSection.jsx` on the SSR homepage (`app/routes/home.jsx`, `src/App.jsx`), `RecapEditionView.jsx`, `/recap` (`app/routes/recap.jsx`), and `/recap/:slug` (`app/routes/recap.$slug.jsx`) using keyword-rich date slugs (e.g., `/recap/nigeria-news-recap-dec-6-13-2026`), `AnalysisNewsArticle` + `BreadcrumbList` + `ItemList` JSON-LD, `/ai-disclosure` transparency link, and future-ready audio/video player bar.
+  - Added `/sitemap-recaps.xml` (registered in `/sitemap.xml`), included published recaps in `/feed.xml`, added `"News Recap"` to `Navbar.jsx` and `MobileBottomNav.jsx`, and wired bidirectional `"Featured in Weekly Recap"` backlinks onto `story.$slug.jsx` and `topic.$slug.jsx`.
+- **[Testing & Verification]**: Added `RecapServiceTests.cs` (`4/4` passing) and `RecapClientTests.cs` (`2/2` passing), and verified clean builds of `NewsApi`, `NigerianNewsGrid.Client`, and `AdminDashboard` (`0` errors).
+
 ### November 25, 2026 — Removed Adsterra Pop-under Ad Unit
 Removed the global Adsterra Pop-under script from `NigerianNewsGrid.Web` while retaining the non-intrusive display, native, leaderboard, and smartlink units:
 - **[Pop-under Removal (`app/root.jsx`, `src/config/adsterra.js`, `src/components/ads/AdsterraPopunder.jsx`)]**:

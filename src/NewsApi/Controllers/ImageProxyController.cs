@@ -2,6 +2,8 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using NewsApi.Data;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Webp;
 using SixLabors.ImageSharp.Processing;
@@ -14,8 +16,25 @@ namespace NewsApi.Controllers;
 public class ImageProxyController(
     IHttpClientFactory httpClientFactory,
     IWebHostEnvironment env,
+    NewsDbContext db,
     ILogger<ImageProxyController> logger) : ControllerBase
 {
+    private static readonly object SponsorHostCacheLock = new();
+    private static HashSet<string> _cachedSponsorHosts = new(StringComparer.OrdinalIgnoreCase);
+    private static DateTime _sponsorHostsCachedAtUtc = DateTime.MinValue;
+    private static readonly TimeSpan SponsorHostCacheTtl = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Clears the cached sponsored image host allowlist so newly created or updated campaigns
+    /// can be proxied immediately without waiting for TTL expiry.
+    /// </summary>
+    public static void InvalidateSponsorHostCache()
+    {
+        lock (SponsorHostCacheLock)
+        {
+            _sponsorHostsCachedAtUtc = DateTime.MinValue;
+        }
+    }
     private static readonly HashSet<string> AllowedDomains = new(StringComparer.OrdinalIgnoreCase)
     {
         "punchng.com",
@@ -79,8 +98,8 @@ public class ImageProxyController(
             return BadRequest("Invalid image URL scheme. Only HTTP and HTTPS are permitted.");
         }
 
-        // SSRF Guard: Verify host is not loopback/private and matches allowed publisher domains
-        if (!IsAllowedHost(targetUri.Host))
+        // SSRF Guard: Verify host is not loopback/private and matches allowed publisher or active sponsor domains
+        if (!await IsAllowedHostAsync(targetUri.Host, ct))
         {
             logger.LogWarning("Blocked image proxy request to unauthorized host: {Host}", targetUri.Host);
             return StatusCode(StatusCodes.Status403Forbidden, "Target host is not permitted by proxy policy.");
@@ -128,7 +147,7 @@ public class ImageProxyController(
                     response = null;
 
                     if ((nextUri.Scheme != Uri.UriSchemeHttp && nextUri.Scheme != Uri.UriSchemeHttps) ||
-                        !IsAllowedHost(nextUri.Host))
+                        !await IsAllowedHostAsync(nextUri.Host, cts.Token))
                     {
                         logger.LogWarning("Blocked image proxy redirect to unauthorized host: {Host}", nextUri.Host);
                         return StatusCode(StatusCodes.Status403Forbidden, "Redirect target host is not permitted by proxy policy.");
@@ -235,7 +254,7 @@ public class ImageProxyController(
         }
     }
 
-    private static bool IsAllowedHost(string host)
+    private async Task<bool> IsAllowedHostAsync(string host, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(host)) return false;
 
@@ -250,20 +269,70 @@ public class ImageProxyController(
         // Block private IP address ranges
         if (IPAddress.TryParse(host, out var ip))
         {
+            if (ip.IsIPv4MappedToIPv6 || IPAddress.IsLoopback(ip)) return false;
             var bytes = ip.GetAddressBytes();
-            if (ip.IsIPv4MappedToIPv6) return false;
-            // 10.0.0.0/8
-            if (bytes[0] == 10) return false;
-            // 172.16.0.0/12
-            if (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) return false;
-            // 192.168.0.0/16
-            if (bytes[0] == 192 && bytes[1] == 168) return false;
-            // 169.254.0.0/16 (Link Local)
-            if (bytes[0] == 169 && bytes[1] == 254) return false;
+            if (bytes.Length == 4)
+            {
+                // 10.0.0.0/8
+                if (bytes[0] == 10) return false;
+                // 172.16.0.0/12
+                if (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) return false;
+                // 192.168.0.0/16
+                if (bytes[0] == 192 && bytes[1] == 168) return false;
+                // 169.254.0.0/16 (Link Local)
+                if (bytes[0] == 169 && bytes[1] == 254) return false;
+            }
+            else
+            {
+                // Block IPv6 link-local (fe80::/10) and unique local (fc00::/7)
+                if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || (bytes[0] & 0xFE) == 0xFC) return false;
+            }
         }
 
-        return AllowedDomains.Any(domain => host.Equals(domain, StringComparison.OrdinalIgnoreCase) ||
-                                            host.EndsWith($".{domain}", StringComparison.OrdinalIgnoreCase));
+        if (AllowedDomains.Any(domain => host.Equals(domain, StringComparison.OrdinalIgnoreCase) ||
+                                         host.EndsWith($".{domain}", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        // Dynamic sponsor allowlist: permit hosts explicitly registered on sponsored articles in the DB
+        var sponsorHosts = await GetSponsorHostsAsync(ct);
+        return sponsorHosts.Contains(host);
+    }
+
+    private async Task<HashSet<string>> GetSponsorHostsAsync(CancellationToken ct)
+    {
+        lock (SponsorHostCacheLock)
+        {
+            if (DateTime.UtcNow - _sponsorHostsCachedAtUtc < SponsorHostCacheTtl)
+            {
+                return _cachedSponsorHosts;
+            }
+        }
+
+        var imageUrls = await db.Articles
+            .AsNoTracking()
+            .Where(a => a.IsSponsored && a.ImageUrl != null && a.ImageUrl != "")
+            .Select(a => a.ImageUrl!)
+            .ToListAsync(ct);
+
+        var hosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rawUrl in imageUrls)
+        {
+            if (Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
+                !string.IsNullOrWhiteSpace(uri.Host))
+            {
+                hosts.Add(uri.Host);
+            }
+        }
+
+        lock (SponsorHostCacheLock)
+        {
+            _cachedSponsorHosts = hosts;
+            _sponsorHostsCachedAtUtc = DateTime.UtcNow;
+            return _cachedSponsorHosts;
+        }
     }
 
     private static string ComputeHash(string input)

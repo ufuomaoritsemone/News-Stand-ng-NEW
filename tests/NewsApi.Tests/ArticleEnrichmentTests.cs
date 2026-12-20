@@ -376,6 +376,85 @@ public class ArticleEnrichmentTests
         Assert.Equal(0, countingHandler.CallCount);
     }
 
+    [Fact]
+    public async Task SponsoredArticle_SkipsAiEnrichment_AndReturnsFullContentOnBySlug()
+    {
+        var db = CreateInMemoryDbContext();
+        var service = CreateService(db);
+
+        var fullPressRelease = "TA Gardens unveils Phase 2 of its flagship residential estate in Abuja.\n\nProspective homeowners can now schedule private site inspections.";
+        var sponsored = new Article
+        {
+            Id = "sponsored-1",
+            Title = "TA Gardens Unveils Phase 2 Estate in Abuja",
+            Slug = "ta-gardens-unveils-phase-2-sponsored",
+            Summary = "TA Gardens launches new residential plots.",
+            Content = fullPressRelease,
+            ImageUrl = "https://tagardens.com/Images/TAGardens%201.jpg",
+            Source = "TA Gardens (Sponsored)",
+            Category = "Business",
+            IsSponsored = true,
+            SponsorName = "TA Gardens",
+            SponsorUrl = "https://tagardens.com",
+            PublishedAt = DateTime.UtcNow
+        };
+        db.Articles.Add(sponsored);
+        await db.SaveChangesAsync();
+
+        // 1. Service-level enrichment must return null and never persist an enrichment row
+        var enriched = await service.EnrichArticleAsync(sponsored.Id);
+        Assert.Null(enriched);
+        Assert.Empty(await db.ArticleEnrichments.ToListAsync());
+
+        // 2. Controller endpoints must skip AI enrichment and return full Content for sponsored posts
+        var relatedMock = new Mock<IRelatedContentService>();
+        var searchMock = new Mock<IArticleSearchService>();
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var config = new ConfigurationBuilder().Build();
+        var controller = new ArticlesController(
+            db,
+            relatedMock.Object,
+            searchMock.Object,
+            cache,
+            NullLogger<ArticlesController>.Instance,
+            new SlugService(),
+            null,
+            null,
+            null,
+            config,
+            null,
+            service)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        var bySlugResult = await controller.GetBySlug(sponsored.Slug);
+        var okSlug = Assert.IsType<OkObjectResult>(bySlugResult);
+        var detailDto = Assert.IsType<ArticleDetailDto>(okSlug.Value);
+        Assert.True(detailDto.IsSponsored);
+        Assert.Null(detailDto.Enrichment);
+        Assert.Equal(fullPressRelease, detailDto.Content);
+
+        var byIdResult = await controller.GetArticleById(sponsored.Id);
+        var okId = Assert.IsType<OkObjectResult>(byIdResult);
+        var articleDto = Assert.IsType<ArticleDto>(okId.Value);
+        Assert.False(articleDto.HasAiSummary);
+        Assert.Null(articleDto.AiSummary);
+        Assert.Null(articleDto.Enrichment);
+        Assert.Equal(fullPressRelease, articleDto.Content);
+
+        var aiSummaryResult = await controller.GetOrGenerateAiSummary(sponsored.Id);
+        Assert.IsType<BadRequestObjectResult>(aiSummaryResult);
+
+        var enrichEndpointResult = await controller.EnrichArticle(sponsored.Id);
+        Assert.IsType<BadRequestObjectResult>(enrichEndpointResult);
+
+        var getEnrichmentResult = await controller.GetArticleEnrichment(sponsored.Id);
+        Assert.IsType<NotFoundObjectResult>(getEnrichmentResult);
+
+        Assert.Empty(await db.ArticleEnrichments.ToListAsync());
+    }
+
     private sealed class CountingErrorHttpMessageHandler(System.Net.HttpStatusCode statusCode) : HttpMessageHandler
     {
         public int CallCount { get; private set; }

@@ -4,7 +4,8 @@
     var rawTitle = (ViewData["Title"] as string) ?? "Admin Dashboard";
     var cleanTitle = rawTitle.Split('|')[0].Trim();
     var sectionName = currentPath switch {
-        var p when p.StartsWith("/Videos", StringComparison.OrdinalIgnoreCase) ||
+        var p when p.StartsWith("/Recaps", StringComparison.OrdinalIgnoreCase) ||
+                   p.StartsWith("/Videos", StringComparison.OrdinalIgnoreCase) ||
                    p.StartsWith("/Socials", StringComparison.OrdinalIgnoreCase) ||
                    p.StartsWith("/Comments", StringComparison.OrdinalIgnoreCase) ||
                    p.StartsWith("/Feedback", StringComparison.OrdinalIgnoreCase) => "Editorial",
@@ -81,6 +82,10 @@
 
                     <!-- Section 2: Editorial & Content -->
                     <div class="nav-section-title">Editorial &amp; Media</div>
+                    <a href="/Recaps" class="nav-link-saas @(currentPath.StartsWith("/Recaps", StringComparison.OrdinalIgnoreCase) ? "active" : "")">
+                        <i class="bi bi-journal-richtext"></i>
+                        <span>Weekly Recaps</span>
+                    </a>
                     <a href="/Videos" class="nav-link-saas @(currentPath.StartsWith("/Videos", StringComparison.OrdinalIgnoreCase) ? "active" : "")">
                         <i class="bi bi-youtube"></i>
                         <span>Video Feeds</span>

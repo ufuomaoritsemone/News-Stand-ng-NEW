@@ -98,6 +98,7 @@ public static class ServiceCollectionExtensions
         // ArticleViewModel and StoryClusterViewModel stay Transient — each page is an independent session.
         services.AddTransient<ArticleViewModel>();
         services.AddTransient<StoryClusterViewModel>();
+        services.AddTransient<RecapViewModel>();
         return services;
     }
 
@@ -106,6 +107,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<MainPage>();
         services.AddTransient<ArticleWebPage>();
         services.AddTransient<StoryClusterPage>();
+        services.AddTransient<RecapPage>();
         services.AddTransient<BookmarksPage>();
         services.AddTransient<DiscoverPage>();
         services.AddTransient<SettingsPage>();

@@ -113,6 +113,7 @@ public class ApiKeyMiddleware
         if (path.StartsWith("/api/v1/analytics/summary", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("/api/v1/analytics/events", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("/api/v1/settings", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("/api/v1/recap/admin", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("/api/v1/seo/search-analytics", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("/api/v1/seo/crawl-diagnostics", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("/api/seo/search-analytics", StringComparison.OrdinalIgnoreCase) ||

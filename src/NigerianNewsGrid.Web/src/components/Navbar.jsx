@@ -101,6 +101,10 @@ export default function Navbar({
                 >
                   Top Stories
                 </button>
+                <a href="/recap" className="buletin-nav-item" title="Original Weekly News Recap & 14-Day Story Arcs">
+                  <FileText size={13} style={{ marginRight: 4, verticalAlign: 'text-bottom' }} />
+                  <span>News Recap</span>
+                </a>
                 <a href="/states" className="buletin-nav-item" title="Local news across 36 Nigerian States & FCT">
                   <MapPin size={13} style={{ marginRight: 4, verticalAlign: 'text-bottom' }} />
                   <span>States</span>

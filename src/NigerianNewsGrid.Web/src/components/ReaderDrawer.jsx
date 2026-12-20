@@ -154,9 +154,13 @@ export default function ReaderDrawer({
     }
   }, [article?.id, article?.isSponsored, isOpen, headerSponsor?.id, midContentSponsor?.id, footerSponsor?.id, featuredSponsoredStory?.id]);
 
-  // Synchronize enrichment or fetch on article change
+  // Synchronize enrichment or fetch on article change (skip AI enrichment for sponsored posts)
   useEffect(() => {
     if (article && isOpen) {
+      if (article.isSponsored) {
+        setEnrichment(null);
+        return;
+      }
       if (article.enrichment) {
         setEnrichment(article.enrichment);
       } else if (article.id) {
@@ -186,7 +190,7 @@ export default function ReaderDrawer({
   }, [article, isOpen]);
 
   const handleGenerateAiSummary = async () => {
-    if (!article?.id || isGenerating) return;
+    if (!article?.id || article.isSponsored || isGenerating) return;
     setIsGenerating(true);
     try {
       const res = await api.generateAiSummary(article.id);
@@ -408,8 +412,8 @@ export default function ReaderDrawer({
               ) : null;
             })()}
 
-            {/* Quick Read Badge */}
-            {(enrichment || article.hasAiSummary || article.aiSummary) && (
+            {/* Quick Read Badge (disabled for sponsored posts) */}
+            {!article.isSponsored && (enrichment || article.hasAiSummary || article.aiSummary) && (
               <span className="recency-pill mini quick-read-pill" title="AI Quick Read available">
                 ⚡ Quick Read
               </span>
@@ -501,10 +505,42 @@ export default function ReaderDrawer({
               decoding="async"
               width="1000"
               height="562"
-              onError={(e) => { e.target.style.display = 'none'; }}
+              onError={(e) => {
+                const direct = safeExternalUrl(article.imageUrl);
+                if (direct && !e.currentTarget.dataset.fallbackTried) {
+                  e.currentTarget.dataset.fallbackTried = '1';
+                  e.currentTarget.src = direct;
+                  return;
+                }
+                e.currentTarget.style.display = 'none';
+              }}
             />
           )}
 
+          {/* Sponsored Full Article Body (Never AI-summarized) */}
+          {article.isSponsored ? (
+            <div
+              className="reader-editorial-snippet sponsored-full-body"
+              style={{ lineHeight: 1.8, fontSize: 'var(--reader-font-size)', marginTop: 16, marginBottom: 20 }}
+            >
+              {article.content && article.content.trim().length > 0 ? (
+                article.content
+                  .split(/\r?\n\s*\r?\n|\r?\n/)
+                  .map((p) => p.trim())
+                  .filter(Boolean)
+                  .map((paragraph, idx) => (
+                    <p key={idx} style={{ margin: '0 0 14px 0' }}>
+                      {paragraph}
+                    </p>
+                  ))
+              ) : (
+                <p style={{ margin: 0 }}>
+                  {article.summary || article.excerpt || 'Visit the partner portal below for full campaign details.'}
+                </p>
+              )}
+            </div>
+          ) : (
+            <>
           {/* ⚡ AI Quick Read & Executive Briefing */}
           {enrichment?.fullSummary ? (
             <div className="ai-executive-briefing-box" aria-label="AI Quick Read Executive Briefing">
@@ -673,6 +709,8 @@ export default function ReaderDrawer({
               {cleanEditorialSummary(article.excerpt) || cleanEditorialSummary(article.summary) || 'Read full coverage at the original publisher.'}
             </p>
           </div>
+            </>
+          )}
 
           {/* In-Article Placement 2: Mid-Article Inline Breakout Box */}
           {!article.isSponsored && midContentSponsor && (

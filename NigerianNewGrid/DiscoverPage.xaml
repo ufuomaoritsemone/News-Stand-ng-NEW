@@ -534,6 +534,37 @@
                         </ScrollView>
                     </VerticalStackLayout>
 
+                    <!-- Featured Weekly News Recap Entry Banner -->
+                    <Border Margin="0,4,0,4"
+                            Padding="14"
+                            StrokeShape="RoundRectangle 14"
+                            StrokeThickness="1"
+                            Stroke="{StaticResource AccentBlue}"
+                            Background="{AppThemeBinding Light={StaticResource WhiteBrush}, Dark={StaticResource Gray800Brush}}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnOpenWeeklyRecapTapped" />
+                        </Border.GestureRecognizers>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <VerticalStackLayout Grid.Column="0" Spacing="2">
+                                <Label Text="WEEKLY NEWS RECAP"
+                                       FontSize="10"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource AccentBlue}" />
+                                <Label Text="Catch up on this week's top story arcs &amp; personalities"
+                                       FontFamily="LegacySansBook"
+                                       FontSize="13"
+                                       FontAttributes="Bold"
+                                       TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource DarkTextPrimary}}" />
+                            </VerticalStackLayout>
+                            <Label Grid.Column="1"
+                                   Text="Open →"
+                                   VerticalOptions="Center"
+                                   FontSize="13"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource AccentBlue}" />
+                        </Grid>
+                    </Border>
+
                     <!-- Results List Header -->
                     <Label x:Name="ResultsHeaderLabel"
                            Text="{Binding ResultsHeader}"

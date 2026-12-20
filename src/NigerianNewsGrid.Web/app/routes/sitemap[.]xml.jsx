@@ -23,6 +23,7 @@ export async function loader() {
   }
 
   sitemaps.push(
+    { loc: `${siteUrl}/sitemap-recaps.xml`, lastmod: nowIso },
     { loc: `${siteUrl}/sitemap-stories.xml`, lastmod: nowIso },
     { loc: `${siteUrl}/sitemap-states.xml`, lastmod: nowIso },
     { loc: `${siteUrl}/sitemap-data.xml`, lastmod: nowIso },

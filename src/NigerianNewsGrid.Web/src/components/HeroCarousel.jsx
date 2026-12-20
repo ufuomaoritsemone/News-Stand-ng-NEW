@@ -69,12 +69,13 @@ export default function HeroCarousel({
   const recency = getRecencyTag(current.publishedAt);
   const hotStory = isHotStory(current);
 
-  // Estimated reading time & Quick Read status
-  const hasAi = Boolean(current.hasAiSummary || current.aiSummary);
+  // Estimated reading time & Quick Read status (AI disabled for sponsored posts)
+  const isCurrentSponsored = Boolean(current.isSponsored);
+  const hasAi = !isCurrentSponsored && Boolean(current.hasAiSummary || current.aiSummary);
   const wordCount = (current.content || current.summary || current.title || '').split(/\s+/).length;
   const readMinutes = Math.round(wordCount / 180);
   const readTimeLabel = hasAi ? '⚡ Quick read' : (wordCount < 50 ? 'Quick read' : `${Math.max(1, readMinutes)} min read`);
-  const displaySummary = current.aiSummary || current.summary;
+  const displaySummary = isCurrentSponsored ? current.summary : (current.aiSummary || current.summary);
 
   const bookmarked = isBookmarked ? isBookmarked(current.id) : false;
 
@@ -113,9 +114,16 @@ export default function HeroCarousel({
                 height="450"
                 decoding="async"
                 onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.srcset = '';
-                  e.target.src = DEFAULT_EDITORIAL_IMAGE;
+                  const direct = safeExternalUrl(current.imageUrl);
+                  if (direct && !e.currentTarget.dataset.fallbackTried) {
+                    e.currentTarget.dataset.fallbackTried = '1';
+                    e.currentTarget.srcset = '';
+                    e.currentTarget.src = direct;
+                    return;
+                  }
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.srcset = '';
+                  e.currentTarget.src = DEFAULT_EDITORIAL_IMAGE;
                 }}
               />
               {/* Hot Story Badge on Hero Image */}
@@ -179,7 +187,7 @@ export default function HeroCarousel({
 
             {/* Sans-Serif Body Excerpt (Never full content) */}
             <p className="hero-excerpt-sans">
-              {current.aiSummary && <span className="card-summary-ai-tag">Quick Read: </span>}
+              {!isCurrentSponsored && current.aiSummary && <span className="card-summary-ai-tag">Quick Read: </span>}
               {cleanEditorialSummary(displaySummary) ||
                 cleanEditorialSummary(current.excerpt) ||
                 "Latest coverage and updates across Nigeria's premier editorial and investigative desks."}
@@ -201,7 +209,7 @@ export default function HeroCarousel({
             <div className="buletin-card-footer hero-card-footer">
               {/* Row 1: Quick read, Discuss, Full read */}
               <div className="card-footer-row card-footer-row-primary">
-                {/* Quick read button */}
+                {/* Quick read / Read story button */}
                 <div className="btn-callout-wrapper action-flex-item">
                   <button
                     type="button"
@@ -210,14 +218,16 @@ export default function HeroCarousel({
                       e.stopPropagation();
                       if (onSelectStory) onSelectStory(current);
                     }}
-                    aria-label="Open AI Quick Read"
+                    aria-label={isCurrentSponsored ? 'Read Sponsored Story' : 'Open AI Quick Read'}
                   >
-                    <Sparkles size={13} className="btn-action-icon" />
-                    <span>Quick read</span>
+                    {!isCurrentSponsored && <Sparkles size={13} className="btn-action-icon" />}
+                    <span>{isCurrentSponsored ? 'Read story' : 'Quick read'}</span>
                   </button>
                   <div className="btn-callout top">
-                    <span className="btn-callout-title">⚡ AI Quick Read</span>
-                    <span className="btn-callout-desc">Open executive briefing & key takeaways</span>
+                    <span className="btn-callout-title">{isCurrentSponsored ? 'Sponsored Briefing' : '⚡ AI Quick Read'}</span>
+                    <span className="btn-callout-desc">
+                      {isCurrentSponsored ? 'Read full partner article in-app' : 'Open executive briefing & key takeaways'}
+                    </span>
                   </div>
                 </div>
 

@@ -396,6 +396,24 @@
                         </Border>
 
                         <!-- ══════════════════════════════════════════════════════════
+                             SPONSORED FULL ARTICLE BODY (Rendered verbatim, never AI-summarized)
+                        ══════════════════════════════════════════════════════════ -->
+                        <VerticalStackLayout IsVisible="{Binding ShowFullSponsoredContent}"
+                                             BindableLayout.ItemsSource="{Binding Paragraphs}"
+                                             Spacing="12">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <Label Text="{Binding .}"
+                                           FontFamily="LegacySansBook"
+                                           FontSize="{Binding CurrentFontSize, Source={RelativeSource AncestorType={x:Type viewmodels:ArticleViewModel}}}"
+                                           LineHeight="{Binding CurrentLineHeight, Source={RelativeSource AncestorType={x:Type viewmodels:ArticleViewModel}}}"
+                                           LineBreakMode="WordWrap"
+                                           TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource DarkTextPrimary}}" />
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+
+                        <!-- ══════════════════════════════════════════════════════════
                              PUBLISHER LEAD COVERAGE EXCERPT (Only shown if AI Summary is unavailable)
                         ══════════════════════════════════════════════════════════ -->
                         <Border Padding="14,12"
@@ -488,7 +506,8 @@
                         <!-- ══════════════════════════════════════════════════════════
                              OUTBOUND FULL STORY ACTION (Copyright & Fair Use Guardrail)
                         ══════════════════════════════════════════════════════════ -->
-                        <Border Padding="16,14"
+                        <Border IsVisible="{Binding ShowNonSponsoredOutbound}"
+                                Padding="16,14"
                                 BackgroundColor="{AppThemeBinding Light=#F8FAFC, Dark=#0F172A}"
                                 StrokeShape="RoundRectangle 12"
                                 Stroke="{AppThemeBinding Light={StaticResource Gray200Brush}, Dark={StaticResource Gray700Brush}}"
@@ -503,6 +522,30 @@
                                        TextColor="{StaticResource Gray500}"
                                        LineHeight="1.25" />
                                 <Button Text="{Binding Publisher.Name, StringFormat='📰 Read Full Story on {0} ↗'}"
+                                        Command="{Binding OpenOriginalWebCommand}"
+                                        HeightRequest="42"
+                                        MinimumHeightRequest="42"
+                                        FontSize="12"
+                                        FontAttributes="Bold"
+                                        CornerRadius="8"
+                                        BackgroundColor="{StaticResource AccentBlue}"
+                                        TextColor="White" />
+                            </VerticalStackLayout>
+                        </Border>
+
+                        <!-- Sponsored Partner Outbound CTA -->
+                        <Border IsVisible="{Binding ShowSponsoredOutboundCta}"
+                                Padding="16,14"
+                                BackgroundColor="{AppThemeBinding Light=#FFFDF5, Dark=#1E1B13}"
+                                StrokeShape="RoundRectangle 12"
+                                Stroke="{AppThemeBinding Light=#FDE68A, Dark=#78350F}"
+                                StrokeThickness="1">
+                            <VerticalStackLayout Spacing="8" HorizontalOptions="Fill">
+                                <Label Text="{Binding DisplaySponsor, StringFormat='Presented by {0}'}"
+                                       FontSize="12"
+                                       FontAttributes="Bold"
+                                       TextColor="{AppThemeBinding Light=#B45309, Dark=#FDE68A}" />
+                                <Button Text="{Binding DisplaySponsor, StringFormat='Visit {0} ↗'}"
                                         Command="{Binding OpenOriginalWebCommand}"
                                         HeightRequest="42"
                                         MinimumHeightRequest="42"

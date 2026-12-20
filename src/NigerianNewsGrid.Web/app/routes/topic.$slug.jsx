@@ -83,12 +83,15 @@ export async function loader({ params, request }) {
       throw new Response("Topic Not Found", { status: 404 });
     }
 
-    const articlesResponse = await api.getTopicArticles(slug, { page, pageSize }).catch(() => ({
-      articles: [],
-      total: 0,
-      page,
-      pageSize
-    }));
+    const [articlesResponse, recapBacklinks] = await Promise.all([
+      api.getTopicArticles(slug, { page, pageSize }).catch(() => ({
+        articles: [],
+        total: 0,
+        page,
+        pageSize
+      })),
+      api.getRecapBacklinks({ topicSlug: slug }).catch(() => []),
+    ]);
 
     return {
       topic,
@@ -96,6 +99,7 @@ export async function loader({ params, request }) {
       total: articlesResponse.total || (articlesResponse.articles?.length || 0),
       page,
       pageSize,
+      recapBacklinks: Array.isArray(recapBacklinks) ? recapBacklinks : [],
     };
   } catch (err) {
     if (err instanceof Response) throw err;
@@ -119,7 +123,7 @@ function getTopicIcon(type) {
 }
 
 export default function TopicHubPage() {
-  const { topic, articles, total, page, pageSize } = useLoaderData();
+  const { topic, articles, total, page, pageSize, recapBacklinks = [] } = useLoaderData();
 
   const totalPages = Math.ceil(total / pageSize);
 
@@ -208,6 +212,30 @@ export default function TopicHubPage() {
             <li className="breadcrumb-active" aria-current="page">{topic.name}</li>
           </ol>
         </nav>
+
+        {recapBacklinks.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--accent-primary, #e11d48)' }}>
+              Featured in Weekly Recap:
+            </span>
+            {recapBacklinks.map((r) => (
+              <Link
+                key={r.slug}
+                to={`/recap/${r.slug}`}
+                style={{
+                  fontSize: '0.82rem',
+                  padding: '0.25rem 0.65rem',
+                  borderRadius: '999px',
+                  border: '1px solid var(--border-color, rgba(255,255,255,0.16))',
+                  textDecoration: 'none',
+                  color: 'inherit',
+                }}
+              >
+                {r.title}
+              </Link>
+            ))}
+          </div>
+        )}
 
         {/* Topic Hero Spotlight */}
         <section className="topic-hero-banner">

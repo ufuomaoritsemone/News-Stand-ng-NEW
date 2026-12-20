@@ -588,6 +588,97 @@ public class DbInitializer(
                         CONSTRAINT "PK_SystemSettings" PRIMARY KEY ("Key")
                     );
                     CREATE INDEX IF NOT EXISTS "IX_SystemSettings_Category" ON "SystemSettings" ("Category");
+
+                    CREATE TABLE IF NOT EXISTS "WeeklyRecaps" (
+                        "Id" character varying(64) NOT NULL,
+                        "WeekKey" character varying(20) NOT NULL,
+                        "Slug" character varying(160) NOT NULL,
+                        "Title" character varying(200) NOT NULL,
+                        "MetaDescription" character varying(320) NULL,
+                        "WeekStartUtc" timestamp with time zone NOT NULL,
+                        "WeekEndUtc" timestamp with time zone NOT NULL,
+                        "EditorialIntro" text NOT NULL,
+                        "EditorNote" character varying(1000) NULL,
+                        "AuthorName" character varying(120) NOT NULL DEFAULT 'News Stand NG Editorial Desk',
+                        "AuthorRole" character varying(120) NULL,
+                        "ReviewedBy" character varying(120) NULL,
+                        "ReviewedAtUtc" timestamp with time zone NULL,
+                        "AutoPublishAtUtc" timestamp with time zone NULL,
+                        "IsAutoPublished" boolean NOT NULL DEFAULT false,
+                        "ScriptText" text NOT NULL DEFAULT '',
+                        "AudioUrl" character varying(500) NULL,
+                        "AudioDurationSeconds" integer NULL,
+                        "VideoUrl" character varying(500) NULL,
+                        "ThumbnailUrl" character varying(500) NULL,
+                        "MediaStatus" character varying(30) NOT NULL DEFAULT 'None',
+                        "Status" character varying(30) NOT NULL DEFAULT 'PendingReview',
+                        "GeneratedAtUtc" timestamp with time zone NOT NULL,
+                        "PublishedAtUtc" timestamp with time zone NULL,
+                        "UpdatedAtUtc" timestamp with time zone NOT NULL,
+                        CONSTRAINT "PK_WeeklyRecaps" PRIMARY KEY ("Id")
+                    );
+                    CREATE UNIQUE INDEX IF NOT EXISTS "IX_WeeklyRecaps_WeekKey" ON "WeeklyRecaps" ("WeekKey");
+                    CREATE UNIQUE INDEX IF NOT EXISTS "IX_WeeklyRecaps_Slug" ON "WeeklyRecaps" ("Slug");
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecaps_Status" ON "WeeklyRecaps" ("Status");
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecaps_PublishedAtUtc" ON "WeeklyRecaps" ("PublishedAtUtc");
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecaps_WeekStartUtc" ON "WeeklyRecaps" ("WeekStartUtc");
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecaps_AutoPublishAtUtc" ON "WeeklyRecaps" ("AutoPublishAtUtc");
+
+                    CREATE TABLE IF NOT EXISTS "WeeklyRecapItems" (
+                        "Id" character varying(64) NOT NULL,
+                        "WeeklyRecapId" character varying(64) NOT NULL,
+                        "Category" character varying(60) NOT NULL,
+                        "Rank" integer NOT NULL DEFAULT 0,
+                        "Headline" character varying(300) NOT NULL,
+                        "Slug" character varying(160) NOT NULL DEFAULT '',
+                        "RecapSummary" text NOT NULL,
+                        "StoryBody" text NOT NULL DEFAULT '',
+                        "KeywordsJson" text NOT NULL DEFAULT '[]',
+                        "NarrativeEngine" character varying(40) NOT NULL DEFAULT 'Extractive-Fallback',
+                        "IsMultiWeekThread" boolean NOT NULL DEFAULT false,
+                        "ThreadStartedAtUtc" timestamp with time zone NULL,
+                        "OriginContext" text NULL,
+                        "WeeklyDevelopment" text NULL,
+                        "CurrentOutcome" text NULL,
+                        "TimelineStepsJson" text NOT NULL DEFAULT '[]',
+                        "ScriptSegment" text NOT NULL DEFAULT '',
+                        "SourceCount" integer NOT NULL DEFAULT 0,
+                        "ArticleCount" integer NOT NULL DEFAULT 0,
+                        "PrevalenceScore" double precision NOT NULL DEFAULT 0,
+                        "StoryClusterId" character varying(64) NULL,
+                        "StoryClusterSlug" character varying(160) NULL,
+                        "LeadArticleId" character varying(64) NULL,
+                        "LeadArticleSlug" character varying(160) NULL,
+                        "ImageUrl" character varying(500) NULL,
+                        "PublishedAtUtc" timestamp with time zone NOT NULL,
+                        CONSTRAINT "PK_WeeklyRecapItems" PRIMARY KEY ("Id"),
+                        CONSTRAINT "FK_WeeklyRecapItems_WeeklyRecaps_WeeklyRecapId" FOREIGN KEY ("WeeklyRecapId") REFERENCES "WeeklyRecaps" ("Id") ON DELETE CASCADE
+                    );
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecapItems_WeeklyRecapId_Category_Rank" ON "WeeklyRecapItems" ("WeeklyRecapId", "Category", "Rank");
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecapItems_StoryClusterSlug" ON "WeeklyRecapItems" ("StoryClusterSlug");
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecapItems_StoryClusterId" ON "WeeklyRecapItems" ("StoryClusterId");
+
+                    CREATE TABLE IF NOT EXISTS "WeeklyRecapPersonalities" (
+                        "Id" character varying(64) NOT NULL,
+                        "WeeklyRecapId" character varying(64) NOT NULL,
+                        "TopicId" character varying(64) NULL,
+                        "TopicSlug" character varying(120) NULL,
+                        "Name" character varying(150) NOT NULL,
+                        "RoleOrTitle" character varying(160) NULL,
+                        "PrimaryCategory" character varying(60) NOT NULL DEFAULT 'Politics',
+                        "Rank" integer NOT NULL DEFAULT 0,
+                        "MentionCount" integer NOT NULL DEFAULT 0,
+                        "ClusterCount" integer NOT NULL DEFAULT 0,
+                        "WhatHappened" text NOT NULL,
+                        "WhereItWent" text NOT NULL,
+                        "ScriptSegment" text NOT NULL DEFAULT '',
+                        "ImageUrl" character varying(500) NULL,
+                        "RelatedClusterIdsJson" text NOT NULL DEFAULT '[]',
+                        CONSTRAINT "PK_WeeklyRecapPersonalities" PRIMARY KEY ("Id"),
+                        CONSTRAINT "FK_WeeklyRecapPersonalities_WeeklyRecaps_WeeklyRecapId" FOREIGN KEY ("WeeklyRecapId") REFERENCES "WeeklyRecaps" ("Id") ON DELETE CASCADE
+                    );
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecapPersonalities_WeeklyRecapId_Rank" ON "WeeklyRecapPersonalities" ("WeeklyRecapId", "Rank");
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecapPersonalities_TopicSlug" ON "WeeklyRecapPersonalities" ("TopicSlug");
                     """, ct);
             }
             else if (isSqlite)
@@ -922,6 +1013,94 @@ public class DbInitializer(
                         "UpdatedAt" TEXT NOT NULL
                     );
                     CREATE INDEX IF NOT EXISTS "IX_SystemSettings_Category" ON "SystemSettings" ("Category");
+
+                    CREATE TABLE IF NOT EXISTS "WeeklyRecaps" (
+                        "Id" TEXT NOT NULL CONSTRAINT "PK_WeeklyRecaps" PRIMARY KEY,
+                        "WeekKey" TEXT NOT NULL,
+                        "Slug" TEXT NOT NULL,
+                        "Title" TEXT NOT NULL,
+                        "MetaDescription" TEXT NULL,
+                        "WeekStartUtc" TEXT NOT NULL,
+                        "WeekEndUtc" TEXT NOT NULL,
+                        "EditorialIntro" TEXT NOT NULL,
+                        "EditorNote" TEXT NULL,
+                        "AuthorName" TEXT NOT NULL DEFAULT 'News Stand NG Editorial Desk',
+                        "AuthorRole" TEXT NULL,
+                        "ReviewedBy" TEXT NULL,
+                        "ReviewedAtUtc" TEXT NULL,
+                        "AutoPublishAtUtc" TEXT NULL,
+                        "IsAutoPublished" INTEGER NOT NULL DEFAULT 0,
+                        "ScriptText" TEXT NOT NULL DEFAULT '',
+                        "AudioUrl" TEXT NULL,
+                        "AudioDurationSeconds" INTEGER NULL,
+                        "VideoUrl" TEXT NULL,
+                        "ThumbnailUrl" TEXT NULL,
+                        "MediaStatus" TEXT NOT NULL DEFAULT 'None',
+                        "Status" TEXT NOT NULL DEFAULT 'PendingReview',
+                        "GeneratedAtUtc" TEXT NOT NULL,
+                        "PublishedAtUtc" TEXT NULL,
+                        "UpdatedAtUtc" TEXT NOT NULL
+                    );
+                    CREATE UNIQUE INDEX IF NOT EXISTS "IX_WeeklyRecaps_WeekKey" ON "WeeklyRecaps" ("WeekKey");
+                    CREATE UNIQUE INDEX IF NOT EXISTS "IX_WeeklyRecaps_Slug" ON "WeeklyRecaps" ("Slug");
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecaps_Status" ON "WeeklyRecaps" ("Status");
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecaps_PublishedAtUtc" ON "WeeklyRecaps" ("PublishedAtUtc");
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecaps_WeekStartUtc" ON "WeeklyRecaps" ("WeekStartUtc");
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecaps_AutoPublishAtUtc" ON "WeeklyRecaps" ("AutoPublishAtUtc");
+
+                    CREATE TABLE IF NOT EXISTS "WeeklyRecapItems" (
+                        "Id" TEXT NOT NULL CONSTRAINT "PK_WeeklyRecapItems" PRIMARY KEY,
+                        "WeeklyRecapId" TEXT NOT NULL,
+                        "Category" TEXT NOT NULL,
+                        "Rank" INTEGER NOT NULL DEFAULT 0,
+                        "Headline" TEXT NOT NULL,
+                        "Slug" TEXT NOT NULL DEFAULT '',
+                        "RecapSummary" TEXT NOT NULL,
+                        "StoryBody" TEXT NOT NULL DEFAULT '',
+                        "KeywordsJson" TEXT NOT NULL DEFAULT '[]',
+                        "NarrativeEngine" TEXT NOT NULL DEFAULT 'Extractive-Fallback',
+                        "IsMultiWeekThread" INTEGER NOT NULL DEFAULT 0,
+                        "ThreadStartedAtUtc" TEXT NULL,
+                        "OriginContext" TEXT NULL,
+                        "WeeklyDevelopment" TEXT NULL,
+                        "CurrentOutcome" TEXT NULL,
+                        "TimelineStepsJson" TEXT NOT NULL DEFAULT '[]',
+                        "ScriptSegment" TEXT NOT NULL DEFAULT '',
+                        "SourceCount" INTEGER NOT NULL DEFAULT 0,
+                        "ArticleCount" INTEGER NOT NULL DEFAULT 0,
+                        "PrevalenceScore" REAL NOT NULL DEFAULT 0,
+                        "StoryClusterId" TEXT NULL,
+                        "StoryClusterSlug" TEXT NULL,
+                        "LeadArticleId" TEXT NULL,
+                        "LeadArticleSlug" TEXT NULL,
+                        "ImageUrl" TEXT NULL,
+                        "PublishedAtUtc" TEXT NOT NULL,
+                        CONSTRAINT "FK_WeeklyRecapItems_WeeklyRecaps_WeeklyRecapId" FOREIGN KEY ("WeeklyRecapId") REFERENCES "WeeklyRecaps" ("Id") ON DELETE CASCADE
+                    );
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecapItems_WeeklyRecapId_Category_Rank" ON "WeeklyRecapItems" ("WeeklyRecapId", "Category", "Rank");
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecapItems_StoryClusterSlug" ON "WeeklyRecapItems" ("StoryClusterSlug");
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecapItems_StoryClusterId" ON "WeeklyRecapItems" ("StoryClusterId");
+
+                    CREATE TABLE IF NOT EXISTS "WeeklyRecapPersonalities" (
+                        "Id" TEXT NOT NULL CONSTRAINT "PK_WeeklyRecapPersonalities" PRIMARY KEY,
+                        "WeeklyRecapId" TEXT NOT NULL,
+                        "TopicId" TEXT NULL,
+                        "TopicSlug" TEXT NULL,
+                        "Name" TEXT NOT NULL,
+                        "RoleOrTitle" TEXT NULL,
+                        "PrimaryCategory" TEXT NOT NULL DEFAULT 'Politics',
+                        "Rank" INTEGER NOT NULL DEFAULT 0,
+                        "MentionCount" INTEGER NOT NULL DEFAULT 0,
+                        "ClusterCount" INTEGER NOT NULL DEFAULT 0,
+                        "WhatHappened" TEXT NOT NULL,
+                        "WhereItWent" TEXT NOT NULL,
+                        "ScriptSegment" TEXT NOT NULL DEFAULT '',
+                        "ImageUrl" TEXT NULL,
+                        "RelatedClusterIdsJson" TEXT NOT NULL DEFAULT '[]',
+                        CONSTRAINT "FK_WeeklyRecapPersonalities_WeeklyRecaps_WeeklyRecapId" FOREIGN KEY ("WeeklyRecapId") REFERENCES "WeeklyRecaps" ("Id") ON DELETE CASCADE
+                    );
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecapPersonalities_WeeklyRecapId_Rank" ON "WeeklyRecapPersonalities" ("WeeklyRecapId", "Rank");
+                    CREATE INDEX IF NOT EXISTS "IX_WeeklyRecapPersonalities_TopicSlug" ON "WeeklyRecapPersonalities" ("TopicSlug");
                     """, ct);
             }
             logger.LogInformation("Ensured all required database tables and indexes exist.");
@@ -972,7 +1151,11 @@ public class DbInitializer(
             ("Articles",           "SeoDescription",    "TEXT NULL"),
             ("Articles",           "PlacementZone",     "TEXT NOT NULL DEFAULT 'MainPage_InFeed'"),
             ("Articles",           "TargetPlatform",    "TEXT NOT NULL DEFAULT 'All'"),
-            ("ArticleEnrichments", "FullSummaryJson",   "TEXT NULL")
+            ("ArticleEnrichments", "FullSummaryJson",   "TEXT NULL"),
+            ("WeeklyRecapItems",   "Slug",              "TEXT NOT NULL DEFAULT ''"),
+            ("WeeklyRecapItems",   "StoryBody",         "TEXT NOT NULL DEFAULT ''"),
+            ("WeeklyRecapItems",   "KeywordsJson",      "TEXT NOT NULL DEFAULT '[]'"),
+            ("WeeklyRecapItems",   "NarrativeEngine",   "TEXT NOT NULL DEFAULT 'Extractive-Fallback'")
         };
 
         foreach (var (table, col, def) in requiredColumns)

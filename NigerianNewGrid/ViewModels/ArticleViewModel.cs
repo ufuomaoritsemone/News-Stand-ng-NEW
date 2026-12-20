@@ -92,6 +92,9 @@ public partial class ArticleViewModel : ObservableObject
     [ObservableProperty] public partial string? OutlookOrNextSteps { get; set; }
     [ObservableProperty] public partial bool HasOutlookOrNextSteps { get; set; }
     [ObservableProperty] public partial bool ShowPublisherExcerpt { get; set; }
+    [ObservableProperty] public partial bool ShowFullSponsoredContent { get; set; }
+    [ObservableProperty] public partial bool ShowNonSponsoredOutbound { get; set; } = true;
+    [ObservableProperty] public partial bool ShowSponsoredOutboundCta { get; set; }
     [ObservableProperty] public partial bool IsAiSummaryExpanded { get; set; } = true;
     [ObservableProperty] public partial string AiSummaryToggleIcon { get; set; } = "▲";
     [ObservableProperty] public partial string AiEngineBadgeText { get; set; } = "⚡ AI Quick Read";
@@ -197,34 +200,50 @@ public partial class ArticleViewModel : ObservableObject
         IsSponsored = isSponsored;
         SponsorName = sponsorName;
 
-        _hasVerifiedServerAiSummary = hasAiSummary || !string.IsNullOrWhiteSpace(aiSummary) || (keyTakeaways is { Count: > 0 });
-        HasAiSummary = hasAiSummary || !string.IsNullOrWhiteSpace(aiSummary);
-        AiSummary = aiSummary;
-        AiSummaryEngine = aiSummaryEngine;
-        OutlookOrNextSteps = outlookOrNextSteps;
+        KeyTakeaways.Clear();
+        ContextAndBackground.Clear();
+        KeyFiguresAndEntities.Clear();
         CommentCount = commentCount;
 
-        KeyTakeaways.Clear();
-        if (keyTakeaways != null)
+        if (isSponsored)
         {
-            foreach (var k in keyTakeaways) KeyTakeaways.Add(k);
+            _hasVerifiedServerAiSummary = false;
+            HasAiSummary = false;
+            AiSummary = null;
+            AiSummaryEngine = null;
+            OutlookOrNextSteps = null;
+            HasKeyTakeaways = false;
+            HasContextAndBackground = false;
+            HasKeyFiguresAndEntities = false;
+            HasOutlookOrNextSteps = false;
         }
-        HasKeyTakeaways = KeyTakeaways.Count > 0;
+        else
+        {
+            _hasVerifiedServerAiSummary = hasAiSummary || !string.IsNullOrWhiteSpace(aiSummary) || (keyTakeaways is { Count: > 0 });
+            HasAiSummary = hasAiSummary || !string.IsNullOrWhiteSpace(aiSummary);
+            AiSummary = aiSummary;
+            AiSummaryEngine = aiSummaryEngine;
+            OutlookOrNextSteps = outlookOrNextSteps;
 
-        ContextAndBackground.Clear();
-        if (contextAndBackground != null)
-        {
-            foreach (var c in contextAndBackground) ContextAndBackground.Add(c);
-        }
-        HasContextAndBackground = ContextAndBackground.Count > 0;
+            if (keyTakeaways != null)
+            {
+                foreach (var k in keyTakeaways) KeyTakeaways.Add(k);
+            }
+            HasKeyTakeaways = KeyTakeaways.Count > 0;
 
-        KeyFiguresAndEntities.Clear();
-        if (keyFiguresAndEntities != null)
-        {
-            foreach (var f in keyFiguresAndEntities) KeyFiguresAndEntities.Add(f);
+            if (contextAndBackground != null)
+            {
+                foreach (var c in contextAndBackground) ContextAndBackground.Add(c);
+            }
+            HasContextAndBackground = ContextAndBackground.Count > 0;
+
+            if (keyFiguresAndEntities != null)
+            {
+                foreach (var f in keyFiguresAndEntities) KeyFiguresAndEntities.Add(f);
+            }
+            HasKeyFiguresAndEntities = KeyFiguresAndEntities.Count > 0;
+            HasOutlookOrNextSteps = !string.IsNullOrWhiteSpace(OutlookOrNextSteps);
         }
-        HasKeyFiguresAndEntities = KeyFiguresAndEntities.Count > 0;
-        HasOutlookOrNextSteps = !string.IsNullOrWhiteSpace(OutlookOrNextSteps);
 
         IsVideoStory = string.Equals(category, "Video", StringComparison.OrdinalIgnoreCase) ||
                        (!string.IsNullOrWhiteSpace(url) && (url.Contains("youtube.com") || url.Contains("youtu.be")));
@@ -272,7 +291,8 @@ public partial class ArticleViewModel : ObservableObject
             if (cachedStory != null)
             {
                 ApplyStoryData(cachedStory);
-                if (!string.IsNullOrWhiteSpace(cachedStory.Content) && _hasVerifiedServerAiSummary && KeyTakeaways.Count > 0)
+                if (!string.IsNullOrWhiteSpace(cachedStory.Content) &&
+                    (IsSponsored || (_hasVerifiedServerAiSummary && KeyTakeaways.Count > 0)))
                 {
                     return;
                 }
@@ -286,8 +306,8 @@ public partial class ArticleViewModel : ObservableObject
                 ApplyStoryData(article);
             }
 
-            // 3. If full AI summary sections are still missing, explicitly call /ai-summary endpoint
-            if (!_hasVerifiedServerAiSummary || (KeyTakeaways.Count == 0 && ContextAndBackground.Count == 0))
+            // 3. If full AI summary sections are still missing (and article is not sponsored), explicitly call /ai-summary endpoint
+            if (!IsSponsored && (!_hasVerifiedServerAiSummary || (KeyTakeaways.Count == 0 && ContextAndBackground.Count == 0)))
             {
                 var fullSummary = await _apiClient.GetOrGenerateAiSummaryAsync(articleId);
                 if (fullSummary != null)
@@ -321,40 +341,63 @@ public partial class ArticleViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(Author) && !string.IsNullOrWhiteSpace(story.Author)) Author = story.Author;
         if (string.IsNullOrWhiteSpace(Category) && !string.IsNullOrWhiteSpace(story.Category)) Category = story.Category;
         if (!string.IsNullOrWhiteSpace(story.Slug)) Slug = story.Slug;
-
-        if (story.HasAiSummary || !string.IsNullOrWhiteSpace(story.AiSummary))
+        if (story.IsSponsored)
         {
-            _hasVerifiedServerAiSummary = true;
-            HasAiSummary = true;
-            if (!string.IsNullOrWhiteSpace(story.AiSummary)) AiSummary = story.AiSummary;
-            if (!string.IsNullOrWhiteSpace(story.AiSummaryEngine)) AiSummaryEngine = story.AiSummaryEngine;
+            IsSponsored = true;
+            if (!string.IsNullOrWhiteSpace(story.SponsorName)) SponsorName = story.SponsorName;
         }
 
-        if (story.KeyTakeaways.Count > 0)
+        if (IsSponsored)
         {
+            _hasVerifiedServerAiSummary = false;
+            HasAiSummary = false;
+            AiSummary = null;
+            AiSummaryEngine = null;
             KeyTakeaways.Clear();
-            foreach (var k in story.KeyTakeaways) KeyTakeaways.Add(k);
-            HasKeyTakeaways = true;
-        }
-
-        if (story.ContextAndBackground.Count > 0)
-        {
+            HasKeyTakeaways = false;
             ContextAndBackground.Clear();
-            foreach (var c in story.ContextAndBackground) ContextAndBackground.Add(c);
-            HasContextAndBackground = true;
-        }
-
-        if (story.KeyFiguresAndEntities.Count > 0)
-        {
+            HasContextAndBackground = false;
             KeyFiguresAndEntities.Clear();
-            foreach (var f in story.KeyFiguresAndEntities) KeyFiguresAndEntities.Add(f);
-            HasKeyFiguresAndEntities = true;
+            HasKeyFiguresAndEntities = false;
+            OutlookOrNextSteps = null;
+            HasOutlookOrNextSteps = false;
         }
-
-        if (!string.IsNullOrWhiteSpace(story.OutlookOrNextSteps))
+        else
         {
-            OutlookOrNextSteps = story.OutlookOrNextSteps;
-            HasOutlookOrNextSteps = true;
+            if (story.HasAiSummary || !string.IsNullOrWhiteSpace(story.AiSummary))
+            {
+                _hasVerifiedServerAiSummary = true;
+                HasAiSummary = true;
+                if (!string.IsNullOrWhiteSpace(story.AiSummary)) AiSummary = story.AiSummary;
+                if (!string.IsNullOrWhiteSpace(story.AiSummaryEngine)) AiSummaryEngine = story.AiSummaryEngine;
+            }
+
+            if (story.KeyTakeaways.Count > 0)
+            {
+                KeyTakeaways.Clear();
+                foreach (var k in story.KeyTakeaways) KeyTakeaways.Add(k);
+                HasKeyTakeaways = true;
+            }
+
+            if (story.ContextAndBackground.Count > 0)
+            {
+                ContextAndBackground.Clear();
+                foreach (var c in story.ContextAndBackground) ContextAndBackground.Add(c);
+                HasContextAndBackground = true;
+            }
+
+            if (story.KeyFiguresAndEntities.Count > 0)
+            {
+                KeyFiguresAndEntities.Clear();
+                foreach (var f in story.KeyFiguresAndEntities) KeyFiguresAndEntities.Add(f);
+                HasKeyFiguresAndEntities = true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(story.OutlookOrNextSteps))
+            {
+                OutlookOrNextSteps = story.OutlookOrNextSteps;
+                HasOutlookOrNextSteps = true;
+            }
         }
 
         if (story.CommentCount > 0)
@@ -381,7 +424,7 @@ public partial class ArticleViewModel : ObservableObject
 
     public void ApplyFullAiSummary(ClientFullSummaryDto fullSummary)
     {
-        if (fullSummary == null) return;
+        if (fullSummary == null || IsSponsored) return;
 
         if (!string.IsNullOrWhiteSpace(fullSummary.ExecutiveOverview))
         {
@@ -427,7 +470,7 @@ public partial class ArticleViewModel : ObservableObject
     /// </summary>
     private void EnsureAiSummaryPresent()
     {
-        if (IsVideoStory) return;
+        if (IsVideoStory || IsSponsored) return;
 
         if (string.IsNullOrWhiteSpace(AiSummary))
         {
@@ -656,26 +699,52 @@ public partial class ArticleViewModel : ObservableObject
 
     public void RefreshUiBindings()
     {
+        var paras = !string.IsNullOrWhiteSpace(Content)
+            ? Content.Split(["\r\n\r\n", "\n\n", "\r\r", "\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries)
+            : [];
+
+        Paragraphs.Clear();
+        foreach (var p in paras)
+        {
+            var trimmed = p.Trim();
+            if (trimmed.Length > 0) Paragraphs.Add(trimmed);
+        }
+
         HasHeroImage = !string.IsNullOrWhiteSpace(ImageUrl);
         HasSummary = !string.IsNullOrWhiteSpace(Summary);
-        HasKeyTakeaways = KeyTakeaways.Count > 0;
-        HasContextAndBackground = ContextAndBackground.Count > 0;
-        HasKeyFiguresAndEntities = KeyFiguresAndEntities.Count > 0;
-        HasOutlookOrNextSteps = !string.IsNullOrWhiteSpace(OutlookOrNextSteps);
-        ShowPublisherExcerpt = !HasAiSummary && HasSummary;
+        HasKeyTakeaways = !IsSponsored && KeyTakeaways.Count > 0;
+        HasContextAndBackground = !IsSponsored && ContextAndBackground.Count > 0;
+        HasKeyFiguresAndEntities = !IsSponsored && KeyFiguresAndEntities.Count > 0;
+        HasOutlookOrNextSteps = !IsSponsored && !string.IsNullOrWhiteSpace(OutlookOrNextSteps);
+        if (IsSponsored)
+        {
+            HasAiSummary = false;
+        }
+
+        ShowFullSponsoredContent = IsSponsored && Paragraphs.Count > 0;
+        ShowPublisherExcerpt = !HasAiSummary && HasSummary && !ShowFullSponsoredContent;
+        ShowNonSponsoredOutbound = !IsSponsored;
+        ShowSponsoredOutboundCta = IsSponsored && !string.IsNullOrWhiteSpace(ArticleUrl);
+
         AiEngineBadgeText = !string.IsNullOrWhiteSpace(AiSummaryEngine) && AiSummaryEngine.Contains("gemini", StringComparison.OrdinalIgnoreCase)
             ? "⚡ Gemini 1.5 Flash"
             : "⚡ AI Quick Read";
 
         bool isOpinion = string.Equals(ContentType, "Opinion", StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(Category, "Opinion", StringComparison.OrdinalIgnoreCase);
-        CategoryBadgeText = isOpinion ? "✍️ OPINION / EDITORIAL" : (Category ?? "NEWS").ToUpperInvariant();
+        CategoryBadgeText = IsSponsored
+            ? "SPONSORED"
+            : (isOpinion ? "✍️ OPINION / EDITORIAL" : (Category ?? "NEWS").ToUpperInvariant());
         PublisherAttribution = !string.IsNullOrWhiteSpace(Author)
             ? $"By {Author} • {Publisher.Name}"
             : Publisher.Name;
 
-        // If AI summary exists, estimate ~45s reading time
-        if (HasAiSummary && !string.IsNullOrWhiteSpace(AiSummary))
+        // If AI summary exists (non-sponsored), estimate ~45s reading time
+        if (IsSponsored)
+        {
+            HeaderPublisherText = !string.IsNullOrWhiteSpace(SponsorName) ? SponsorName : DisplaySponsor;
+        }
+        else if (HasAiSummary && !string.IsNullOrWhiteSpace(AiSummary))
         {
             ReadingTimeLabel = "~45s quick read";
             HeaderPublisherText = $"{Publisher.Name} · ⚡ 45s read";
@@ -686,17 +755,6 @@ public partial class ArticleViewModel : ObservableObject
         }
 
         ModeToggleText = IsReaderMode ? "📖 Reader" : "🌐 Web";
-
-        var paras = !string.IsNullOrWhiteSpace(Content)
-            ? Content.Split(["\r\n\r\n", "\n\n", "\r\r"], StringSplitOptions.RemoveEmptyEntries)
-            : [];
-
-        Paragraphs.Clear();
-        foreach (var p in paras)
-        {
-            var trimmed = p.Trim();
-            if (trimmed.Length > 0) Paragraphs.Add(trimmed);
-        }
 
         CurrentFontSize = GetCurrentFontSize();
         CurrentLineHeight = GetCurrentLineHeight();

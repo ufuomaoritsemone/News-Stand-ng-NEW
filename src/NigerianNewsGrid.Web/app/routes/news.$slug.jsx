@@ -121,7 +121,7 @@ export default function ArticleLandingPage() {
   }, [initialArticle]);
 
   const handleGenerateSummary = async () => {
-    if (isGeneratingSummary || !article) return;
+    if (isGeneratingSummary || !article || article.isSponsored) return;
     setIsGeneratingSummary(true);
     setSummaryError(null);
     try {
@@ -244,7 +244,7 @@ export default function ArticleLandingPage() {
   };
 
   const faqPageJsonLd =
-    article.enrichment?.faqs && article.enrichment.faqs.length > 0
+    !article.isSponsored && article.enrichment?.faqs && article.enrichment.faqs.length > 0
       ? {
           "@context": "https://schema.org",
           "@type": "FAQPage",
@@ -396,9 +396,16 @@ export default function ArticleLandingPage() {
                 height="675"
                 decoding="async"
                 onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.srcset = '';
-                  e.target.src = 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?auto=format&fit=crop&w=1200&q=80';
+                  const direct = safeExternalUrl(article.imageUrl);
+                  if (direct && !e.currentTarget.dataset.fallbackTried) {
+                    e.currentTarget.dataset.fallbackTried = '1';
+                    e.currentTarget.srcset = '';
+                    e.currentTarget.src = direct;
+                    return;
+                  }
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.srcset = '';
+                  e.currentTarget.src = 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?auto=format&fit=crop&w=1200&q=80';
                 }}
               />
               <figcaption className="article-hero-caption">
@@ -436,6 +443,30 @@ export default function ArticleLandingPage() {
             )}
           </div>
 
+          {/* Sponsored Full Press Release Body (Never AI-summarized) */}
+          {article.isSponsored ? (
+            <div className="article-lead-excerpt sponsored-full-body">
+              <div className="excerpt-label">
+                Sponsored Editorial · {article.sponsorName || article.source || "Partner"}
+              </div>
+              {article.content && article.content.trim().length > 0 ? (
+                article.content
+                  .split(/\r?\n\s*\r?\n|\r?\n/)
+                  .map((p) => p.trim())
+                  .filter(Boolean)
+                  .map((paragraph, idx) => (
+                    <p key={idx} className="excerpt-paragraph" style={{ marginBottom: "1rem" }}>
+                      {paragraph}
+                    </p>
+                  ))
+              ) : (
+                <p className="excerpt-paragraph">
+                  {article.excerpt || article.summary || ""}
+                </p>
+              )}
+            </div>
+          ) : (
+            <>
           {/* AI Executive Briefing (Full-Body Synthesis with Gemini 3.1 Flash-Lite) */}
           {article.enrichment?.fullSummary ? (
             <div className="ai-executive-briefing-box" aria-label="AI Executive Briefing">
@@ -612,6 +643,8 @@ export default function ArticleLandingPage() {
               {cleanEditorialSummary(article.excerpt || article.summary || "")}
             </p>
           </div>
+            </>
+          )}
 
           {/* Adsterra Mid-Article 300x250 Banner (High-Viewability Zone) */}
           <AdsterraBanner300x250 className="adsterra-article-banner" />
@@ -658,8 +691,8 @@ export default function ArticleLandingPage() {
             </div>
           </div>
 
-          {/* Story FAQ Accordion (Phase 7: Structured Q&A & Search Rich Snippets) */}
-          {article.enrichment?.faqs && article.enrichment.faqs.length > 0 && (
+          {/* Story FAQ Accordion (Phase 7: Structured Q&A & Search Rich Snippets — disabled for sponsored posts) */}
+          {!article.isSponsored && article.enrichment?.faqs && article.enrichment.faqs.length > 0 && (
             <section className="story-faq-section" aria-label="Frequently Asked Questions">
               <h2 className="faq-section-title">
                 <HelpCircle size={18} />

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Compass,
+  FileText,
   MapPin,
   TrendingUp,
   MessageSquare,
@@ -54,6 +55,7 @@ export default function MobileBottomNav({ onOpenSearch }) {
   const isForumTab = new URLSearchParams(currentSearch).get('tab')?.toLowerCase() === 'forum';
   const isHome =
     (currentPath === '/' || currentPath === '' || currentPath.startsWith('/category/')) && !isForumTab;
+  const isRecap = currentPath.startsWith('/recap');
   const isStates = currentPath.startsWith('/state');
   const isTracker = [
     '/naira-exchange-rate',
@@ -72,6 +74,15 @@ export default function MobileBottomNav({ onOpenSearch }) {
         >
           <Compass size={20} />
           <span className="mobile-tab-label">Stories</span>
+        </a>
+
+        <a
+          href="/recap"
+          className={`mobile-bottom-tab ${isRecap && !showTrackersSheet ? 'active' : ''}`}
+          aria-label="Weekly News Recap"
+        >
+          <FileText size={20} />
+          <span className="mobile-tab-label">Recap</span>
         </a>
 
         <a

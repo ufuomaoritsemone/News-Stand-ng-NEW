@@ -577,4 +577,35 @@ public class NewsPersistenceService(
             logger.LogWarning(ex, "Legacy Preferences migration to SQLite encountered a non-fatal error");
         }
     }
+
+    private static readonly string RecapCachePath = Path.Combine(FileSystem.AppDataDirectory, "weekly_recap_cache.json");
+
+    public async Task SaveLatestRecapAsync(WeeklyRecapDto recap, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var json = JsonSerializer.Serialize(recap, JsonOptions);
+            await File.WriteAllTextAsync(RecapCachePath, json, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to persist WeeklyRecap offline cache.");
+        }
+    }
+
+    public async Task<WeeklyRecapDto?> GetCachedLatestRecapAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (!File.Exists(RecapCachePath)) return null;
+            var json = await File.ReadAllTextAsync(RecapCachePath, cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            return JsonSerializer.Deserialize<WeeklyRecapDto>(json, JsonOptions);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to read WeeklyRecap offline cache.");
+            return null;
+        }
+    }
 }

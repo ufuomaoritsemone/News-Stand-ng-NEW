@@ -530,6 +530,41 @@
                             </ScrollView>
                         </VerticalStackLayout>
 
+                        <!-- Featured Weekly News Recap Entry Banner -->
+                        <Border Margin="0,12,0,4"
+                                Padding="14"
+                                StrokeShape="RoundRectangle 14"
+                                StrokeThickness="1"
+                                Stroke="{StaticResource AccentBlue}"
+                                Background="{AppThemeBinding Light={StaticResource WhiteBrush}, Dark={StaticResource Gray800Brush}}">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnOpenWeeklyRecapTapped" />
+                            </Border.GestureRecognizers>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <VerticalStackLayout Grid.Column="0" Spacing="3">
+                                    <Label Text="ORIGINAL EDITORIAL"
+                                           FontSize="10"
+                                           FontAttributes="Bold"
+                                           TextColor="{StaticResource AccentBlue}" />
+                                    <Label Text="Weekly News Recap"
+                                           FontFamily="LegacySerifBold"
+                                           FontSize="16"
+                                           FontAttributes="Bold"
+                                           TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource DarkTextPrimary}}" />
+                                    <Label Text="14-day story arcs &amp; prominent personalities who shaped the week"
+                                           FontFamily="LegacySansBook"
+                                           FontSize="12"
+                                           TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource DarkTextSecondary}}" />
+                                </VerticalStackLayout>
+                                <Label Grid.Column="1"
+                                       Text="Read →"
+                                       VerticalOptions="Center"
+                                       FontSize="13"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource AccentBlue}" />
+                            </Grid>
+                        </Border>
+
                     </VerticalStackLayout>
                 </CollectionView.Header>
 

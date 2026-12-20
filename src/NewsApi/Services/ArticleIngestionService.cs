@@ -360,7 +360,7 @@ public class ArticleIngestionService : IArticleIngestionService
             Summary           = request.Summary?.Trim(),
             Content           = request.Content?.Trim(),
             Url               = !string.IsNullOrWhiteSpace(request.Url) ? request.Url.Trim() : (!string.IsNullOrWhiteSpace(request.SponsorUrl) ? request.SponsorUrl.Trim() : null),
-            ImageUrl          = request.ImageUrl?.Trim(),
+            ImageUrl          = NormalizeImageUrl(request.ImageUrl),
             Source            = $"{request.SponsorName.Trim()} (Sponsored)",
             Category          = !string.IsNullOrWhiteSpace(request.Category) ? request.Category.Trim() : "Business",
             PublishedAt       = DateTime.UtcNow,
@@ -379,6 +379,7 @@ public class ArticleIngestionService : IArticleIngestionService
 
         _db.Articles.Add(article);
         await _db.SaveChangesAsync(ct);
+        NewsApi.Controllers.ImageProxyController.InvalidateSponsorHostCache();
         _briefingService.InvalidateBriefingCache();
 
         if (_outputCacheStore != null)
@@ -408,7 +409,7 @@ public class ArticleIngestionService : IArticleIngestionService
         if (request.Summary != null) article.Summary = request.Summary.Trim();
         if (request.Content != null) article.Content = request.Content.Trim();
         if (request.Url != null) article.Url = request.Url.Trim();
-        if (request.ImageUrl != null) article.ImageUrl = request.ImageUrl.Trim();
+        if (request.ImageUrl != null) article.ImageUrl = NormalizeImageUrl(request.ImageUrl);
         if (!string.IsNullOrWhiteSpace(request.SponsorName)) article.SponsorName = request.SponsorName.Trim();
         if (request.SponsorUrl != null) article.SponsorUrl = request.SponsorUrl.Trim();
         if (!string.IsNullOrWhiteSpace(request.Category)) article.Category = request.Category.Trim();
@@ -434,6 +435,7 @@ public class ArticleIngestionService : IArticleIngestionService
         }
 
         await _db.SaveChangesAsync(ct);
+        NewsApi.Controllers.ImageProxyController.InvalidateSponsorHostCache();
         _briefingService.InvalidateBriefingCache();
 
         if (_outputCacheStore != null)
@@ -452,6 +454,7 @@ public class ArticleIngestionService : IArticleIngestionService
 
         _db.Articles.Remove(article);
         await _db.SaveChangesAsync(ct);
+        NewsApi.Controllers.ImageProxyController.InvalidateSponsorHostCache();
         _briefingService.InvalidateBriefingCache();
 
         if (_outputCacheStore != null)
@@ -625,6 +628,7 @@ public class ArticleIngestionService : IArticleIngestionService
         ArticleEnrichment? enr = null)
     {
         var excerpt = a.Excerpt ?? slugService.GenerateExcerpt(a.Content, a.Summary, 300);
+        var effectiveEnr = a.IsSponsored ? null : enr;
 
         return new ArticleDto
         {
@@ -635,7 +639,7 @@ public class ArticleIngestionService : IArticleIngestionService
             SeoTitle          = a.SeoTitle,
             SeoDescription    = a.SeoDescription,
             Summary           = a.Summary,
-            Content           = includeContent ? a.Content : null,
+            Content           = (includeContent || a.IsSponsored) ? a.Content : null,
             Url               = a.Url,
             ImageUrl          = CategoryImageMap.Resolve(a.ImageUrl, a.Category),
             Source            = string.IsNullOrWhiteSpace(a.Source)   ? "General News" : a.Source,
@@ -654,15 +658,25 @@ public class ArticleIngestionService : IArticleIngestionService
             ClickCount        = a.ClickCount,
             PlacementZone     = a.PlacementZone ?? "MainPage_InFeed",
             TargetPlatform    = a.TargetPlatform ?? "All",
-            HasAiSummary      = enr != null,
-            AiSummaryEngine   = enr?.Engine,
-            AiSummary         = enr?.FullSummary?.ExecutiveOverview ?? enr?.KeyTakeaways.FirstOrDefault(),
-            KeyTakeaways      = enr?.KeyTakeaways ?? [],
-            ContextAndBackground  = enr?.FullSummary?.ContextAndBackground ?? [],
-            KeyFiguresAndEntities = enr?.FullSummary?.KeyFiguresAndEntities ?? [],
-            OutlookOrNextSteps    = enr?.FullSummary?.OutlookOrNextSteps,
-            Enrichment        = MapToEnrichmentDto(enr)
+            HasAiSummary      = effectiveEnr != null,
+            AiSummaryEngine   = effectiveEnr?.Engine,
+            AiSummary         = effectiveEnr?.FullSummary?.ExecutiveOverview ?? effectiveEnr?.KeyTakeaways.FirstOrDefault(),
+            KeyTakeaways      = effectiveEnr?.KeyTakeaways ?? [],
+            ContextAndBackground  = effectiveEnr?.FullSummary?.ContextAndBackground ?? [],
+            KeyFiguresAndEntities = effectiveEnr?.FullSummary?.KeyFiguresAndEntities ?? [],
+            OutlookOrNextSteps    = effectiveEnr?.FullSummary?.OutlookOrNextSteps,
+            Enrichment        = MapToEnrichmentDto(effectiveEnr)
         };
+    }
+
+    private static string? NormalizeImageUrl(string? rawUrl)
+    {
+        if (string.IsNullOrWhiteSpace(rawUrl)) return null;
+        var trimmed = rawUrl.Trim();
+        return Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) &&
+               (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            ? uri.AbsoluteUri
+            : trimmed;
     }
 
     public static ArticleEnrichmentDto? MapToEnrichmentDto(ArticleEnrichment? enr)

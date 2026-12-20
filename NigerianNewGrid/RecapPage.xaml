@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:models="clr-namespace:NigerianNewsGrid.Client.Models;assembly=NigerianNewsGrid.Client"
+             xmlns:viewmodels="clr-namespace:NigerianNewGrid.ViewModels"
+             x:Class="NigerianNewGrid.RecapPage"
+             x:DataType="viewmodels:RecapViewModel"
+             Title="Weekly News Recap"
+             Background="{StaticResource SecondaryLightBrush}"
+             SafeAreaEdges="Container">
+
+    <Grid RowDefinitions="Auto,*">
+        <!-- Top Header -->
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Padding="16,12" ColumnSpacing="10">
+            <Button Grid.Column="0"
+                    Text="←"
+                    Command="{Binding GoBackCommand}"
+                    BackgroundColor="Transparent"
+                    TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource DarkTextPrimary}}"
+                    FontSize="20"
+                    Padding="8,4" />
+            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                <Label Text="WEEKLY NEWS RECAP"
+                       FontSize="10"
+                       FontAttributes="Bold"
+                       TextColor="{StaticResource AccentBlue}" />
+                <Label Text="{Binding WeekRangeText}"
+                       FontSize="12"
+                       TextColor="{StaticResource Gray500}"
+                       LineBreakMode="TailTruncation" />
+            </VerticalStackLayout>
+            <ActivityIndicator Grid.Column="2"
+                               IsRunning="{Binding IsBusy}"
+                               IsVisible="{Binding IsBusy}"
+                               Color="{StaticResource AccentBlue}"
+                               HeightRequest="22"
+                               WidthRequest="22" />
+        </Grid>
+
+        <!-- Scrollable Content -->
+        <RefreshView Grid.Row="1" Command="{Binding LoadCommand}" IsRefreshing="{Binding IsBusy}">
+            <ScrollView>
+                <VerticalStackLayout Padding="16,0,16,28" Spacing="14">
+
+                    <!-- Error State -->
+                    <Border IsVisible="{Binding HasError}"
+                            Padding="14"
+                            StrokeShape="RoundRectangle 12"
+                            BackgroundColor="{AppThemeBinding Light=#FEE2E2, Dark=#450A0A}">
+                        <Label Text="{Binding ErrorMessage}"
+                               FontSize="13"
+                               TextColor="{AppThemeBinding Light=#991B1B, Dark=#FCA5A5}" />
+                    </Border>
+
+                    <!-- Editorial Intro Card -->
+                    <Border Padding="16"
+                            StrokeShape="RoundRectangle 16"
+                            StrokeThickness="1"
+                            Stroke="{AppThemeBinding Light={StaticResource Gray200Brush}, Dark={StaticResource Gray700Brush}}"
+                            Background="{AppThemeBinding Light={StaticResource WhiteBrush}, Dark={StaticResource Gray800Brush}}">
+                        <VerticalStackLayout Spacing="8">
+                            <Label Text="{Binding Title}"
+                                   FontFamily="LegacySerifBold"
+                                   FontSize="20"
+                                   FontAttributes="Bold"
+                                   TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource DarkTextPrimary}}" />
+                            <Label Text="{Binding BylineText}"
+                                   FontSize="12"
+                                   FontAttributes="Bold"
+                                   TextColor="{StaticResource AccentBlue}" />
+                            <Label Text="{Binding EditorialIntro}"
+                                   FontFamily="LegacySansBook"
+                                   FontSize="14"
+                                   LineHeight="1.35"
+                                   TextColor="{AppThemeBinding Light={StaticResource Gray700}, Dark={StaticResource DarkTextSecondary}}" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Future-Ready Audio Media Bar -->
+                    <Border IsVisible="{Binding HasAudio}"
+                            Padding="14"
+                            StrokeShape="RoundRectangle 14"
+                            BackgroundColor="{StaticResource AccentBlue}">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <VerticalStackLayout Grid.Column="0">
+                                <Label Text="Weekly Audio Recap Ready"
+                                       FontSize="13"
+                                       FontAttributes="Bold"
+                                       TextColor="White" />
+                                <Label Text="Listen to this week's curated narration"
+                                       FontSize="11"
+                                       TextColor="#E0F2FE" />
+                            </VerticalStackLayout>
+                            <Button Grid.Column="1"
+                                    Text="Listen"
+                                    Command="{Binding PlayAudioRecapCommand}"
+                                    BackgroundColor="White"
+                                    TextColor="{StaticResource AccentBlue}"
+                                    FontAttributes="Bold"
+                                    CornerRadius="10"
+                                    Padding="14,6" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Past Weeks Switcher -->
+                    <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                        <HorizontalStackLayout BindableLayout.ItemsSource="{Binding Editions}" Spacing="8">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="models:RecapEditionSummaryDto">
+                                    <Border Padding="12,6"
+                                            StrokeShape="RoundRectangle 16"
+                                            StrokeThickness="1"
+                                            Stroke="{StaticResource Gray300Brush}"
+                                            Background="{AppThemeBinding Light={StaticResource WhiteBrush}, Dark={StaticResource Gray800Brush}}">
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type viewmodels:RecapViewModel}}, Path=SelectEditionCommand}"
+                                                CommandParameter="{Binding .}" />
+                                        </Border.GestureRecognizers>
+                                        <Label Text="{Binding WeekKey}"
+                                               FontSize="12"
+                                               FontAttributes="Bold"
+                                               TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource DarkTextPrimary}}" />
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </HorizontalStackLayout>
+                    </ScrollView>
+
+                    <!-- Prominent Personalities Carousel -->
+                    <VerticalStackLayout IsVisible="{Binding HasPersonalities}" Spacing="8">
+                        <Label Text="Prominent Personalities This Week"
+                               FontFamily="LegacySerifBold"
+                               FontSize="16"
+                               FontAttributes="Bold"
+                               TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource DarkTextPrimary}}" />
+                        <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                            <HorizontalStackLayout BindableLayout.ItemsSource="{Binding Personalities}" Spacing="10">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="models:RecapPersonalityDto">
+                                        <Border WidthRequest="240"
+                                                Padding="12"
+                                                StrokeShape="RoundRectangle 14"
+                                                StrokeThickness="1"
+                                                Stroke="{AppThemeBinding Light={StaticResource Gray200Brush}, Dark={StaticResource Gray700Brush}}"
+                                                Background="{AppThemeBinding Light={StaticResource WhiteBrush}, Dark={StaticResource Gray800Brush}}">
+                                            <VerticalStackLayout Spacing="4">
+                                                <Label Text="{Binding Name}"
+                                                       FontFamily="LegacySerifBold"
+                                                       FontSize="15"
+                                                       FontAttributes="Bold"
+                                                       TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource DarkTextPrimary}}" />
+                                                <Label Text="{Binding PrimaryCategory}"
+                                                       FontSize="11"
+                                                       FontAttributes="Bold"
+                                                       TextColor="{StaticResource AccentBlue}" />
+                                                <Label Text="{Binding WhatHappened}"
+                                                       FontSize="12"
+                                                       MaxLines="3"
+                                                       LineBreakMode="TailTruncation"
+                                                       TextColor="{AppThemeBinding Light={StaticResource Gray700}, Dark={StaticResource DarkTextSecondary}}" />
+                                                <Label Text="{Binding WhereItWent}"
+                                                       FontSize="11"
+                                                       MaxLines="2"
+                                                       LineBreakMode="TailTruncation"
+                                                       TextColor="{StaticResource Gray500}" />
+                                            </VerticalStackLayout>
+                                        </Border>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </HorizontalStackLayout>
+                        </ScrollView>
+                    </VerticalStackLayout>
+
+                    <!-- Category Filter Chips -->
+                    <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                        <HorizontalStackLayout BindableLayout.ItemsSource="{Binding Categories}" Spacing="8">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <Border Padding="14,7"
+                                            StrokeShape="RoundRectangle 20"
+                                            StrokeThickness="1"
+                                            Stroke="{StaticResource AccentBlue}"
+                                            Background="{AppThemeBinding Light={StaticResource WhiteBrush}, Dark={StaticResource Gray800Brush}}">
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type viewmodels:RecapViewModel}}, Path=SelectCategoryCommand}"
+                                                CommandParameter="{Binding .}" />
+                                        </Border.GestureRecognizers>
+                                        <Label Text="{Binding .}"
+                                               FontSize="12"
+                                               FontAttributes="Bold"
+                                               TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource DarkTextPrimary}}" />
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </HorizontalStackLayout>
+                    </ScrollView>
+
+                    <!-- Story Arcs List -->
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding VisibleItems}" Spacing="12">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="models:RecapItemDto">
+                                <Border Padding="14"
+                                        StrokeShape="RoundRectangle 14"
+                                        StrokeThickness="1"
+                                        Stroke="{AppThemeBinding Light={StaticResource Gray200Brush}, Dark={StaticResource Gray700Brush}}"
+                                        Background="{AppThemeBinding Light={StaticResource WhiteBrush}, Dark={StaticResource Gray800Brush}}">
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type viewmodels:RecapViewModel}}, Path=OpenStoryCommand}"
+                                            CommandParameter="{Binding .}" />
+                                    </Border.GestureRecognizers>
+                                    <VerticalStackLayout Spacing="6">
+                                        <HorizontalStackLayout Spacing="8">
+                                            <Label Text="{Binding Category}"
+                                                   FontSize="11"
+                                                   FontAttributes="Bold"
+                                                   TextColor="{StaticResource AccentBlue}" />
+                                            <Border IsVisible="{Binding IsMultiWeekThread}"
+                                                    Padding="6,2"
+                                                    StrokeShape="RoundRectangle 8"
+                                                    BackgroundColor="#FEF3C7"
+                                                    StrokeThickness="0">
+                                                <Label Text="2-Week Thread"
+                                                       FontSize="10"
+                                                       FontAttributes="Bold"
+                                                       TextColor="#92400E" />
+                                            </Border>
+                                        </HorizontalStackLayout>
+
+                                        <Label Text="{Binding Headline}"
+                                               FontFamily="LegacySerifBold"
+                                               FontSize="16"
+                                               FontAttributes="Bold"
+                                               TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource DarkTextPrimary}}" />
+
+                                        <Label Text="{Binding StoryBody}"
+                                               FontFamily="LegacySansBook"
+                                               FontSize="13"
+                                               LineHeight="1.35"
+                                               TextColor="{AppThemeBinding Light={StaticResource Gray700}, Dark={StaticResource DarkTextSecondary}}" />
+
+                                        <Label Text="{Binding CurrentOutcome}"
+                                               FontSize="12"
+                                               TextColor="{StaticResource Gray500}" />
+
+                                        <Label Text="Tap to explore multi-source coverage →"
+                                               FontSize="11"
+                                               FontAttributes="Bold"
+                                               TextColor="{StaticResource AccentBlue}" />
+                                    </VerticalStackLayout>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+
+                </VerticalStackLayout>
+            </ScrollView>
+        </RefreshView>
+    </Grid>
+</ContentPage>

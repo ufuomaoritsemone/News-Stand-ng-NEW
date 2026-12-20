@@ -3,7 +3,7 @@ import { Clock, Bookmark, Sparkles, MessageSquare, Newspaper } from 'lucide-reac
 import { XIcon, WhatsAppIcon } from './SocialIcons';
 import { shareOnX, shareOnWhatsApp } from '../services/share';
 import { cleanEditorialSummary } from '../services/timeUtils';
-import { getOptimizedImageUrl } from '../services/api';
+import { getOptimizedImageUrl, safeExternalUrl } from '../services/api';
 
 export default function HeroStory({ article, onSelectStory, isBookmarked, onToggleBookmark }) {
   if (!article) {
@@ -50,9 +50,16 @@ export default function HeroStory({ article, onSelectStory, isBookmarked, onTogg
           height="675"
           decoding="async"
           onError={(e) => {
-            e.target.onerror = null;
-            e.target.srcset = '';
-            e.target.src = 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?auto=format&fit=crop&w=1200&q=80';
+            const direct = safeExternalUrl(article.imageUrl);
+            if (direct && !e.currentTarget.dataset.fallbackTried) {
+              e.currentTarget.dataset.fallbackTried = '1';
+              e.currentTarget.srcset = '';
+              e.currentTarget.src = direct;
+              return;
+            }
+            e.currentTarget.onerror = null;
+            e.currentTarget.srcset = '';
+            e.currentTarget.src = 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?auto=format&fit=crop&w=1200&q=80';
           }}
         />
 
@@ -92,7 +99,7 @@ export default function HeroStory({ article, onSelectStory, isBookmarked, onTogg
           <div className="buletin-card-footer hero-card-footer" style={{ marginTop: 16 }}>
             {/* Row 1: Quick read, Discuss, Full read */}
             <div className="card-footer-row card-footer-row-primary">
-              {/* Quick read button */}
+              {/* Quick read / Read story button */}
               <div className="btn-callout-wrapper action-flex-item">
                 <button
                   type="button"
@@ -101,14 +108,16 @@ export default function HeroStory({ article, onSelectStory, isBookmarked, onTogg
                     e.stopPropagation();
                     if (onSelectStory) onSelectStory(article);
                   }}
-                  aria-label="Open AI Quick Read"
+                  aria-label={article.isSponsored ? 'Read Sponsored Story' : 'Open AI Quick Read'}
                 >
-                  <Sparkles size={13} className="btn-action-icon" />
-                  <span>Quick read</span>
+                  {!article.isSponsored && <Sparkles size={13} className="btn-action-icon" />}
+                  <span>{article.isSponsored ? 'Read story' : 'Quick read'}</span>
                 </button>
                 <div className="btn-callout top">
-                  <span className="btn-callout-title">⚡ AI Quick Read</span>
-                  <span className="btn-callout-desc">Open executive briefing & key takeaways</span>
+                  <span className="btn-callout-title">{article.isSponsored ? 'Sponsored Briefing' : '⚡ AI Quick Read'}</span>
+                  <span className="btn-callout-desc">
+                    {article.isSponsored ? 'Read full partner article in-app' : 'Open executive briefing & key takeaways'}
+                  </span>
                 </div>
               </div>
 

@@ -5,7 +5,6 @@
     <Project Path="src/NewsCategorizer.Trainer/NewsCategorizer.Trainer.csproj" />
     <Project Path="src/NewsScraperService/NewsScraperService.csproj" />
     <Project Path="src/NigerianNewsGrid.Client/NigerianNewsGrid.Client.csproj" />
-
     <Project Path="src/TtsWorker/TtsWorker.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -13,6 +12,10 @@
     <Project Path="tests/NewsApi.Tests/NewsApi.Tests.csproj" />
     <Project Path="tests/NewsApiClient.Tests/NewsApiClient.Tests.csproj" />
   </Folder>
+  <Project Path="NewsStandNG DesktopApp/NewsStandNG DesktopApp.csproj" Id="a7478e75-425e-41ce-b222-713713abcb45">
+    <Platform Project="x64" />
+    <Deploy />
+  </Project>
   <Project Path="NigerianNewGrid/NigerianNewGrid.csproj">
     <Deploy Solution="Debug|*" />
   </Project>

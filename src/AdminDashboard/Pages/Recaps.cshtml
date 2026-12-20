@@ -1,0 +1,288 @@
+@page
+@model AdminDashboard.Pages.RecapsModel
+@{
+    ViewData["Title"] = "Weekly News Recaps | Editorial Desk";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+    <div>
+        <h2 class="mb-1"><i class="bi bi-journal-richtext me-2 text-primary"></i>Weekly News Recaps</h2>
+        <p class="text-muted mb-0">
+            Review AI-drafted Sunday editions, assign editor bylines (E-E-A-T), and publish original weekly synthesis to Google Search &amp; Discover.
+        </p>
+    </div>
+    <form method="post" asp-page-handler="Generate" class="d-flex align-items-center gap-2">
+        <div class="form-check form-check-inline mb-0">
+            <input class="form-check-input" type="checkbox" asp-for="ForceRegenerate" id="forceRegenCheck" />
+            <label class="form-check-label small text-muted" for="forceRegenCheck">Force Regenerate</label>
+        </div>
+        <button type="submit" class="btn btn-primary">
+            <i class="bi bi-stars me-1"></i>Generate Draft Now
+        </button>
+    </form>
+</div>
+
+@if (TempData["Message"] is string msg)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="bi bi-check-circle-fill me-2"></i>@msg
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>@err
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+<div class="row g-4">
+    <!-- Left Column: Editions Queue -->
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+                <span class="fw-semibold">Editions Queue (@Model.Editions.Count)</span>
+                <span class="badge text-bg-secondary">Sun 6 PM WAT → Mon 6 AM WAT</span>
+            </div>
+            <div class="list-group list-group-flush">
+                @if (Model.Editions.Count == 0)
+                {
+                    <div class="p-4 text-center text-muted">
+                        No Weekly Recaps generated yet. Click <strong>Generate Draft Now</strong> to create one.
+                    </div>
+                }
+                else
+                {
+                    @foreach (var ed in Model.Editions)
+                    {
+                        var isSelected = Model.SelectedRecap?.Id == ed.Id;
+                        var badgeClass = ed.Status switch
+                        {
+                            "Published" => "text-bg-success",
+                            "PendingReview" => "text-bg-warning",
+                            _ => "text-bg-secondary"
+                        };
+                        <a asp-page="/Recaps" asp-route-id="@ed.Id"
+                           class="list-group-item list-group-item-action @(isSelected ? "active" : "")">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <div class="fw-semibold">@ed.WeekKey</div>
+                                <span class="badge @badgeClass">@ed.Status</span>
+                            </div>
+                            <div class="small mt-1 text-truncate">@ed.Title</div>
+                            <div class="small opacity-75 mt-1">
+                                @ed.StoryCount stories · @ed.PersonalityCount personalities · @ed.AuthorName
+                            </div>
+                            @if (ed.Status == "PendingReview" && ed.AutoPublishAtUtc.HasValue)
+                            {
+                                <div class="small text-warning mt-1">
+                                    <i class="bi bi-clock me-1"></i>Auto-publishes @ed.AutoPublishAtUtc.Value.AddHours(1).ToString("ddd HH:mm") WAT
+                                </div>
+                            }
+                        </a>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Editorial Review & Publish Form -->
+    <div class="col-lg-8">
+        @if (Model.SelectedRecap is null)
+        {
+            <div class="card border-0 shadow-sm p-5 text-center text-muted">
+                Select an edition on the left or generate a new weekly draft to begin editorial review.
+            </div>
+        }
+        else
+        {
+            <form method="post">
+                <input type="hidden" asp-for="Form.Id" />
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <span class="badge @(Model.SelectedRecap.Status == "Published" ? "text-bg-success" : "text-bg-warning") me-2">
+                                @Model.SelectedRecap.Status
+                            </span>
+                            <span class="fw-semibold">@Model.SelectedRecap.WeekKey</span>
+                            <a href="@Model.PublicSiteUrl/recap/@Model.SelectedRecap.Slug" target="_blank" class="small ms-2 text-decoration-none">
+                                /recap/@Model.SelectedRecap.Slug <i class="bi bi-box-arrow-up-right"></i>
+                            </a>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button type="submit" asp-page-handler="Save" class="btn btn-outline-primary btn-sm">
+                                <i class="bi bi-save me-1"></i>Save Draft
+                            </button>
+                            <button type="submit" asp-page-handler="Publish" class="btn btn-success btn-sm">
+                                <i class="bi bi-send-check me-1"></i>Approve &amp; Publish
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label class="form-label small fw-semibold">SEO Headline / Title</label>
+                                <input asp-for="Form.Title" class="form-control" maxlength="200" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Author Byline (E-E-A-T)</label>
+                                <input asp-for="Form.AuthorName" class="form-control" placeholder="e.g. Ufuoma E. / Editorial Desk" />
+                            </div>
+                            <div class="col-md-8">
+                                <label class="form-label small fw-semibold">Meta Description (120–155 chars)</label>
+                                <input asp-for="Form.MetaDescription" class="form-control" maxlength="320" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Author Role</label>
+                                <input asp-for="Form.AuthorRole" class="form-control" placeholder="Senior Editor" />
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Editorial Intro</label>
+                                <textarea asp-for="Form.EditorialIntro" class="form-control" rows="3"></textarea>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Editor's Note (Optional Human Perspective)</label>
+                                <textarea asp-for="Form.EditorNote" class="form-control" rows="2" placeholder="Optional note from the editor highlighting key takeaways..."></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Story Arcs -->
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-header bg-transparent fw-semibold">
+                        <i class="bi bi-diagram-3 me-2 text-primary"></i>Story Arcs (@Model.Form.Items.Count)
+                    </div>
+                    <div class="card-body">
+                        @for (int i = 0; i < Model.Form.Items.Count; i++)
+                        {
+                            <div class="border rounded p-3 mb-3">
+                                <input type="hidden" asp-for="Form.Items[i].Id" />
+                                <div class="row g-2 align-items-center mb-2">
+                                    <div class="col-md-3">
+                                        <select asp-for="Form.Items[i].Category" class="form-select form-select-sm">
+                                            <option value="Politics">Politics</option>
+                                            <option value="Business">Business</option>
+                                            <option value="Entertainment">Entertainment</option>
+                                            <option value="International">International</option>
+                                            <option value="Other">Other</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <input asp-for="Form.Items[i].Rank" type="number" class="form-control form-control-sm" min="1" max="20" />
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="form-check">
+                                            <input asp-for="Form.Items[i].IsMultiWeekThread" class="form-check-input" />
+                                            <label class="form-check-label small">2-Week Thread (@Model.Form.Items[i].SourceCount sources)</label>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3 text-end d-flex justify-content-end align-items-center gap-2">
+                                        <button type="submit"
+                                                asp-page-handler="RewriteItem"
+                                                asp-route-recapId="@Model.SelectedRecap.Id"
+                                                asp-route-itemId="@Model.Form.Items[i].Id"
+                                                class="btn btn-outline-info btn-sm py-0 px-2"
+                                                title="Send this story + full source body to Gemini with Google Search grounding">
+                                            <i class="bi bi-stars me-1"></i>Rewrite with Gemini
+                                        </button>
+                                        <div class="form-check d-inline-block mb-0">
+                                            <input asp-for="Form.Items[i].Remove" class="form-check-input" />
+                                            <label class="form-check-label small text-danger">Remove</label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-2 small">
+                                    <span class="badge @(Model.Form.Items[i].NarrativeEngine.StartsWith("Gemini") ? "text-bg-primary" : "text-bg-secondary")">
+                                        @Model.Form.Items[i].NarrativeEngine
+                                    </span>
+                                    @if (!string.IsNullOrWhiteSpace(Model.Form.Items[i].Slug))
+                                    {
+                                        <a href="@Model.PublicSiteUrl/recap/@Model.SelectedRecap.Slug/@Model.Form.Items[i].Slug" target="_blank" class="text-decoration-none text-muted">
+                                            /recap/@Model.SelectedRecap.Slug/@Model.Form.Items[i].Slug <i class="bi bi-box-arrow-up-right"></i>
+                                        </a>
+                                    }
+                                    @foreach (var kw in Model.Form.Items[i].Keywords.Take(5))
+                                    {
+                                        <span class="badge text-bg-dark border">@kw</span>
+                                    }
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label small text-muted mb-0">Unique Storytelling Headline</label>
+                                    <input asp-for="Form.Items[i].Headline" class="form-control form-control-sm fw-semibold" />
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label small text-muted mb-0">Storytelling Body (3–4 paragraphs, ~200–300 words)</label>
+                                    <textarea asp-for="Form.Items[i].StoryBody" class="form-control form-control-sm" rows="6" placeholder="Original magazine-style storytelling narrative..."></textarea>
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label small text-muted mb-0">Deck / Card Summary</label>
+                                    <textarea asp-for="Form.Items[i].RecapSummary" class="form-control form-control-sm" rows="2" placeholder="Recap summary"></textarea>
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-md-4">
+                                        <label class="form-label small text-muted mb-0">How It Started</label>
+                                        <textarea asp-for="Form.Items[i].OriginContext" class="form-control form-control-sm" rows="2"></textarea>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small text-muted mb-0">What Happened This Week</label>
+                                        <textarea asp-for="Form.Items[i].WeeklyDevelopment" class="form-control form-control-sm" rows="2"></textarea>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small text-muted mb-0">Where It Stands</label>
+                                        <textarea asp-for="Form.Items[i].CurrentOutcome" class="form-control form-control-sm" rows="2"></textarea>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Prominent Personalities -->
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-header bg-transparent fw-semibold">
+                        <i class="bi bi-people-fill me-2 text-primary"></i>Prominent Personalities (@Model.Form.Personalities.Count)
+                    </div>
+                    <div class="card-body">
+                        @for (int i = 0; i < Model.Form.Personalities.Count; i++)
+                        {
+                            <div class="border rounded p-3 mb-3">
+                                <input type="hidden" asp-for="Form.Personalities[i].Id" />
+                                <div class="row g-2 align-items-center mb-2">
+                                    <div class="col-md-1">
+                                        <input asp-for="Form.Personalities[i].Rank" type="number" class="form-control form-control-sm" min="1" max="20" />
+                                    </div>
+                                    <div class="col-md-4">
+                                        <input asp-for="Form.Personalities[i].Name" class="form-control form-control-sm fw-semibold" />
+                                    </div>
+                                    <div class="col-md-3">
+                                        <input asp-for="Form.Personalities[i].RoleOrTitle" class="form-control form-control-sm" placeholder="Role / Title" />
+                                    </div>
+                                    <div class="col-md-2">
+                                        <input asp-for="Form.Personalities[i].PrimaryCategory" class="form-control form-control-sm" />
+                                    </div>
+                                    <div class="col-md-2 text-end">
+                                        <div class="form-check d-inline-block">
+                                            <input asp-for="Form.Personalities[i].Remove" class="form-check-input" />
+                                            <label class="form-check-label small text-danger">Remove</label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-md-6">
+                                        <label class="form-label small text-muted mb-0">What Happened</label>
+                                        <textarea asp-for="Form.Personalities[i].WhatHappened" class="form-control form-control-sm" rows="2"></textarea>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small text-muted mb-0">Where It Went</label>
+                                        <textarea asp-for="Form.Personalities[i].WhereItWent" class="form-control form-control-sm" rows="2"></textarea>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </form>
+        }
+    </div>
+</div>

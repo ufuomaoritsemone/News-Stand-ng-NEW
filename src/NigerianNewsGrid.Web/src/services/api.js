@@ -703,6 +703,74 @@ export const api = {
       }),
     });
   },
+
+  /**
+   * Fetch the latest published Weekly News Recap edition.
+   */
+  async getLatestRecap({ category = '' } = {}) {
+    const base = getApiBaseUrl();
+    const params = new URLSearchParams();
+    if (category && category !== 'All') params.append('category', category);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return fetchJson(`${base}/recap/latest${qs}`).catch(() => null);
+  },
+
+  /**
+   * Fetch a specific published Weekly News Recap edition by slug or weekKey.
+   */
+  async getRecapBySlug(slug, { category = '' } = {}) {
+    if (!slug) return null;
+    const base = getApiBaseUrl();
+    const params = new URLSearchParams();
+    if (category && category !== 'All') params.append('category', category);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return fetchJson(`${base}/recap/${encodeURIComponent(slug)}${qs}`).catch(() => null);
+  },
+
+  /**
+   * Fetch a single Gemini-crafted storytelling recap item by edition slug and story slug.
+   */
+  async getRecapStoryBySlug(editionSlug, storySlug) {
+    if (!editionSlug || !storySlug) return null;
+    const base = getApiBaseUrl();
+    return fetchJson(
+      `${base}/recap/${encodeURIComponent(editionSlug)}/stories/${encodeURIComponent(storySlug)}`
+    ).catch(() => null);
+  },
+
+  /**
+   * Fetch paginated archive of published Weekly News Recap editions.
+   */
+  async getRecapEditions({ page = 1, pageSize = 12 } = {}) {
+    const base = getApiBaseUrl();
+    return fetchJson(`${base}/recap/editions?page=${page}&pageSize=${pageSize}`).catch(() => ({
+      editions: [],
+      page: 1,
+      pageSize,
+      totalCount: 0,
+      totalPages: 1,
+    }));
+  },
+
+  /**
+   * Fetch published recap entries for /sitemap-recaps.xml.
+   */
+  async getRecapSitemapEntries() {
+    const base = getApiBaseUrl();
+    return fetchJson(`${base}/recap/sitemap`).catch(() => []);
+  },
+
+  /**
+   * Fetch published recaps referencing a story cluster or topic slug (for bidirectional internal links).
+   */
+  async getRecapBacklinks({ storyClusterSlug = '', topicSlug = '' } = {}) {
+    const base = getApiBaseUrl();
+    const params = new URLSearchParams();
+    if (storyClusterSlug) params.append('storyClusterSlug', storyClusterSlug);
+    if (topicSlug) params.append('topicSlug', topicSlug);
+    if (!params.toString()) return [];
+    return fetchJson(`${base}/recap/backlinks?${params.toString()}`).catch(() => []);
+  },
 };
 
 export const FALLBACK_NEWS_VIDEOS = [

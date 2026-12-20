@@ -288,18 +288,22 @@ public class ArticlesController : ControllerBase
         var commentCount = await _db.StoryComments.AsNoTracking()
             .CountAsync(c => c.ArticleId == a.Id && c.Status != "Hidden", cancellationToken);
 
-        var enr = await _db.ArticleEnrichments.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.ArticleId == a.Id, cancellationToken);
-
-        if (enr == null && _enrichmentService != null)
+        ArticleEnrichment? enr = null;
+        if (!a.IsSponsored)
         {
-            try
+            enr = await _db.ArticleEnrichments.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.ArticleId == a.Id, cancellationToken);
+
+            if (enr == null && _enrichmentService != null)
             {
-                enr = await _enrichmentService.EnrichArticleAsync(a.Id, cancellationToken);
-            }
-            catch
-            {
-                // Non-fatal: MapToArticleDto still synthesizes fallback AiSummary
+                try
+                {
+                    enr = await _enrichmentService.EnrichArticleAsync(a.Id, cancellationToken);
+                }
+                catch
+                {
+                    // Non-fatal: MapToArticleDto still synthesizes fallback AiSummary
+                }
             }
         }
 
@@ -455,34 +459,38 @@ public class ArticlesController : ControllerBase
                 .ToDictionaryAsync(x => x.TopicId, x => x.Count, cancellationToken)
             : new Dictionary<string, int>();
 
-        var enrichment = article.Enrichment;
-        if (enrichment == null && _enrichmentService != null)
+        ArticleEnrichment? enrichment = null;
+        if (!article.IsSponsored)
         {
-            try
+            enrichment = article.Enrichment;
+            if (enrichment == null && _enrichmentService != null)
             {
-                enrichment = await _enrichmentService.EnrichArticleAsync(article.Id, skipCloudAi: true, cancellationToken)
-                    ?? await _enrichmentService.EnrichArticleAsync(article.Id, cancellationToken);
-            }
-            catch
-            {
-                // Fall back to deterministic in-memory synthesis below
-            }
-        }
-
-        if (enrichment == null)
-        {
-            enrichment = ArticleEnrichmentService.CreateDeterministicEnrichment(article);
-            try
-            {
-                if (!await _db.ArticleEnrichments.AnyAsync(e => e.ArticleId == article.Id, cancellationToken))
+                try
                 {
-                    _db.ArticleEnrichments.Add(enrichment);
-                    await _db.SaveChangesAsync(cancellationToken);
+                    enrichment = await _enrichmentService.EnrichArticleAsync(article.Id, skipCloudAi: true, cancellationToken)
+                        ?? await _enrichmentService.EnrichArticleAsync(article.Id, cancellationToken);
+                }
+                catch
+                {
+                    // Fall back to deterministic in-memory synthesis below
                 }
             }
-            catch
+
+            if (enrichment == null)
             {
-                // Non-fatal: still return the deterministic enrichment DTO for SSR
+                enrichment = ArticleEnrichmentService.CreateDeterministicEnrichment(article);
+                try
+                {
+                    if (!await _db.ArticleEnrichments.AnyAsync(e => e.ArticleId == article.Id, cancellationToken))
+                    {
+                        _db.ArticleEnrichments.Add(enrichment);
+                        await _db.SaveChangesAsync(cancellationToken);
+                    }
+                }
+                catch
+                {
+                    // Non-fatal: still return the deterministic enrichment DTO for SSR
+                }
             }
         }
 
@@ -492,6 +500,7 @@ public class ArticlesController : ControllerBase
             Title          = article.Title,
             Slug           = article.Slug,
             Excerpt        = article.Excerpt ?? _slugService.GenerateExcerpt(article.Content, article.Summary, 300),
+            Content        = article.IsSponsored ? article.Content : null,
             Source         = article.Source,
             SourceUrl      = article.Url,
             ImageUrl       = CategoryImageMap.Resolve(article.ImageUrl, article.Category),
@@ -646,6 +655,14 @@ public class ArticlesController : ControllerBase
             });
         }
 
+        if (article.IsSponsored)
+        {
+            return BadRequest(new ErrorResponseDto
+            {
+                Error = new ErrorPayload { Code = "SPONSORED_AI_DISABLED", Message = "AI summarization is disabled for sponsored articles.", TraceId = HttpContext.TraceIdentifier }
+            });
+        }
+
         if (article.Enrichment?.FullSummary != null)
         {
             var engine = article.Enrichment.Engine ?? "Cached";
@@ -691,8 +708,27 @@ public class ArticlesController : ControllerBase
             });
         }
 
+        var targetArticle = await _db.Articles.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == id || a.Slug == id, cancellationToken);
+
+        if (targetArticle == null)
+        {
+            return NotFound(new ErrorResponseDto
+            {
+                Error = new ErrorPayload { Code = "NOT_FOUND", Message = $"Article with id '{id}' was not found.", TraceId = HttpContext.TraceIdentifier }
+            });
+        }
+
+        if (targetArticle.IsSponsored)
+        {
+            return BadRequest(new ErrorResponseDto
+            {
+                Error = new ErrorPayload { Code = "SPONSORED_AI_DISABLED", Message = "AI enrichment is disabled for sponsored articles.", TraceId = HttpContext.TraceIdentifier }
+            });
+        }
+
         var sw = Stopwatch.StartNew();
-        var result = await _enrichmentService.EnrichArticleAsync(id, cancellationToken);
+        var result = await _enrichmentService.EnrichArticleAsync(targetArticle.Id, cancellationToken);
         sw.Stop();
 
         if (result == null)
@@ -717,21 +753,21 @@ public class ArticlesController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetArticleEnrichment(string id, CancellationToken cancellationToken = default)
     {
+        var art = await _db.Articles.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == id || a.Slug == id, cancellationToken);
+
+        if (art is { IsSponsored: true })
+        {
+            return NotFound(new ErrorResponseDto
+            {
+                Error = new ErrorPayload { Code = "SPONSORED_AI_DISABLED", Message = "AI enrichment is disabled for sponsored articles.", TraceId = HttpContext.TraceIdentifier }
+            });
+        }
+
+        var lookupId = art?.Id ?? id;
         var enrichment = await _db.ArticleEnrichments
             .AsNoTracking()
-            .FirstOrDefaultAsync(e => e.ArticleId == id, cancellationToken);
-
-        if (enrichment == null)
-        {
-            var art = await _db.Articles.AsNoTracking()
-                .FirstOrDefaultAsync(a => a.Slug == id || a.Id == id, cancellationToken);
-            if (art != null)
-            {
-                enrichment = await _db.ArticleEnrichments
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(e => e.ArticleId == art.Id, cancellationToken);
-            }
-        }
+            .FirstOrDefaultAsync(e => e.ArticleId == lookupId, cancellationToken);
 
         if (enrichment == null)
         {

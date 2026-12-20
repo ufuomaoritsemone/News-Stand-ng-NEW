@@ -107,4 +107,16 @@ public partial class DiscoverPage : ContentPage, IQueryAttributable
             return typed;
         return fallback;
     }
+
+    private async void OnOpenWeeklyRecapTapped(object? sender, EventArgs e)
+    {
+        try
+        {
+            await Shell.Current.GoToAsync("recap");
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[DiscoverPage] Recap navigation error: {ex.Message}");
+        }
+    }
 }

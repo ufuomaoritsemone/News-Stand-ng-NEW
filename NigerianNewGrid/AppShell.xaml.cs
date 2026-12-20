@@ -15,6 +15,7 @@ public partial class AppShell : Shell
 #endif
             Routing.RegisterRoute("article", typeof(ArticleWebPage));
             Routing.RegisterRoute("storycluster", typeof(StoryClusterPage));
+            Routing.RegisterRoute("recap", typeof(RecapPage));
 #if DEBUG && ANDROID
             Android.Util.Log.Info("APP_DEBUG", "AppShell RegisterRoute DONE");
 #endif
