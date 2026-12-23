@@ -65,10 +65,11 @@ export async function loader({ params, request }) {
   const pageSize = 24;
 
   try {
-    const [articlesData, categories, sources] = await Promise.all([
+    const [articlesData, categories, sources, sponsored] = await Promise.all([
       api.getArticles({ category, page, pageSize }),
       api.getCategories().catch(() => []),
       api.getSources().catch(() => []),
+      api.getSponsoredArticles().catch(() => []),
     ]);
 
     const articles = Array.isArray(articlesData)
@@ -86,7 +87,7 @@ export async function loader({ params, request }) {
       initialArticles: articles,
       initialCategories: Array.isArray(categories) && categories.length > 0 ? categories : null,
       initialSources: Array.isArray(sources) && sources.length > 0 ? sources : null,
-      initialSponsored: [],
+      initialSponsored: Array.isArray(sponsored) ? sponsored : [],
     };
   } catch (err) {
     if (err instanceof Response) throw err;

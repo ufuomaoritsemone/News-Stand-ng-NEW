@@ -26,7 +26,7 @@ export default function NewsRecapSection({ recap }) {
       ? categories
       : categories.filter((c) => c.category.toLowerCase() === activeCategory.toLowerCase());
 
-  const previewItems = visibleGroups.flatMap((g) => g.items || []).slice(0, 4);
+  const previewItems = visibleGroups.flatMap((g) => g.items || []).slice(0, 3);
   const weekRange = formatWeekRange(recap.weekStartUtc, recap.weekEndUtc);
 
   return (
@@ -128,8 +128,8 @@ export default function NewsRecapSection({ recap }) {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-              gap: '1rem',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+              gap: '1.25rem',
               marginBottom: personalities.length > 0 ? '1.25rem' : 0,
             }}
           >
@@ -147,6 +147,27 @@ export default function NewsRecapSection({ recap }) {
                 }}
               >
                 <div>
+                  {(item.comicImageUrl || item.imageUrl) && (
+                    <Link
+                      to={`/recap/${recap.slug}/${item.slug || item.id}`}
+                      style={{ display: 'block', marginBottom: '0.65rem', borderRadius: '8px', overflow: 'hidden' }}
+                    >
+                      <img
+                        src={item.comicImageUrl || item.imageUrl}
+                        alt={item.comicCaption || item.headline}
+                        width="600"
+                        height="338"
+                        loading="lazy"
+                        style={{
+                          width: '100%',
+                          height: 'auto',
+                          aspectRatio: '16 / 9',
+                          objectFit: 'cover',
+                          display: 'block',
+                        }}
+                      />
+                    </Link>
+                  )}
                   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.4rem', marginBottom: '0.45rem', fontSize: '0.75rem' }}>
                     <span style={{ fontWeight: 700, color: 'var(--accent-primary, #e11d48)' }}>{item.category}</span>
                     {item.isMultiWeekThread && (

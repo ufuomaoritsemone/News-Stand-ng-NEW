@@ -39,7 +39,7 @@ export function meta({ data }) {
     `Explore aggregated news coverage, timeline reports, and updates regarding ${topic.name} on News Stand NG.`;
   const topicPath = `/topic/${topic.slug}`;
   const canonicalUrl = paginatedUrl(topicPath, page);
-  const totalPages = Math.ceil((total || 0) / (pageSize || 20));
+  const totalPages = Math.ceil((total || 0) / (pageSize || 24));
 
   // Thin content guardrail: noindex, follow when the TOPIC (not the current page) has fewer
   // than MIN_TOPIC_ARTICLES_FOR_INDEXING articles. Mirrors the sitemap filter in SeoController.
@@ -75,7 +75,7 @@ export async function loader({ params, request }) {
 
   const url = new URL(request.url);
   const page = parseInt(url.searchParams.get("page") || "1", 10);
-  const pageSize = 20;
+  const pageSize = 24;
 
   try {
     const topic = await api.getTopicBySlug(slug);

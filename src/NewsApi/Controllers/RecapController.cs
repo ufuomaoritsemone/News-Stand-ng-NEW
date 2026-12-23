@@ -9,7 +9,8 @@ namespace NewsApi.Controllers;
 [Route("api/v1/recap")]
 public class RecapController(
     IRecapService recapService,
-    IOutputCacheStore cacheStore) : ControllerBase
+    IOutputCacheStore cacheStore,
+    IRecapComicService? comicService = null) : ControllerBase
 {
     [HttpGet("latest")]
     [OutputCache(PolicyName = "PublicRecap")]
@@ -52,6 +53,19 @@ public class RecapController(
     {
         var links = await recapService.GetBacklinksAsync(storyClusterSlug, topicSlug, ct);
         return Ok(links);
+    }
+
+    [HttpGet("comics/{fileName}")]
+    [ResponseCache(Duration = 31536000, Location = ResponseCacheLocation.Any)]
+    public IActionResult GetComicImage(string fileName)
+    {
+        if (comicService is null || !comicService.TryResolveComicFilePath(fileName, out var fullPath))
+        {
+            return NotFound();
+        }
+
+        Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        return PhysicalFile(fullPath, "image/webp");
     }
 
     [HttpGet("{slug}/stories/{storySlug}")]
@@ -140,6 +154,34 @@ public class RecapController(
 
         await cacheStore.EvictByTagAsync("recap", ct);
         return Ok(updated);
+    }
+
+    [HttpPost("admin/{id}/items/{itemId}/comic")]
+    public async Task<ActionResult<RecapItemResponseDto>> GenerateStoryComic(
+        string id,
+        string itemId,
+        [FromBody] GenerateComicRequest? request = null,
+        CancellationToken ct = default)
+    {
+        var updated = await recapService.GenerateStoryComicAsync(id, itemId, request, ct);
+        if (updated is null) return NotFound();
+
+        await cacheStore.EvictByTagAsync("recap", ct);
+        return Ok(updated);
+    }
+
+    [HttpPost("admin/{id}/comics/generate-all")]
+    public async Task<ActionResult<GenerateAllComicsResponseDto>> GenerateAllEditionComics(
+        string id,
+        [FromQuery] bool forceRegenerate = false,
+        [FromQuery] string? imageModel = null,
+        CancellationToken ct = default)
+    {
+        var result = await recapService.GenerateAllEditionComicsAsync(id, forceRegenerate, imageModel, ct);
+        if (result is null) return NotFound();
+
+        await cacheStore.EvictByTagAsync("recap", ct);
+        return Ok(result);
     }
 
     [HttpPost("admin/{id}/publish")]

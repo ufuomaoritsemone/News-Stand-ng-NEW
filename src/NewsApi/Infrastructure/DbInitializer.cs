@@ -650,6 +650,10 @@ public class DbInitializer(
                         "LeadArticleId" character varying(64) NULL,
                         "LeadArticleSlug" character varying(160) NULL,
                         "ImageUrl" character varying(500) NULL,
+                        "ComicImageUrl" character varying(500) NULL,
+                        "ComicPrompt" text NULL,
+                        "ComicCaption" character varying(300) NULL,
+                        "ComicStatus" character varying(30) NOT NULL DEFAULT 'None',
                         "PublishedAtUtc" timestamp with time zone NOT NULL,
                         CONSTRAINT "PK_WeeklyRecapItems" PRIMARY KEY ("Id"),
                         CONSTRAINT "FK_WeeklyRecapItems_WeeklyRecaps_WeeklyRecapId" FOREIGN KEY ("WeeklyRecapId") REFERENCES "WeeklyRecaps" ("Id") ON DELETE CASCADE
@@ -1074,6 +1078,10 @@ public class DbInitializer(
                         "LeadArticleId" TEXT NULL,
                         "LeadArticleSlug" TEXT NULL,
                         "ImageUrl" TEXT NULL,
+                        "ComicImageUrl" TEXT NULL,
+                        "ComicPrompt" TEXT NULL,
+                        "ComicCaption" TEXT NULL,
+                        "ComicStatus" TEXT NOT NULL DEFAULT 'None',
                         "PublishedAtUtc" TEXT NOT NULL,
                         CONSTRAINT "FK_WeeklyRecapItems_WeeklyRecaps_WeeklyRecapId" FOREIGN KEY ("WeeklyRecapId") REFERENCES "WeeklyRecaps" ("Id") ON DELETE CASCADE
                     );
@@ -1155,7 +1163,11 @@ public class DbInitializer(
             ("WeeklyRecapItems",   "Slug",              "TEXT NOT NULL DEFAULT ''"),
             ("WeeklyRecapItems",   "StoryBody",         "TEXT NOT NULL DEFAULT ''"),
             ("WeeklyRecapItems",   "KeywordsJson",      "TEXT NOT NULL DEFAULT '[]'"),
-            ("WeeklyRecapItems",   "NarrativeEngine",   "TEXT NOT NULL DEFAULT 'Extractive-Fallback'")
+            ("WeeklyRecapItems",   "NarrativeEngine",   "TEXT NOT NULL DEFAULT 'Extractive-Fallback'"),
+            ("WeeklyRecapItems",   "ComicImageUrl",     "TEXT NULL"),
+            ("WeeklyRecapItems",   "ComicPrompt",       "TEXT NULL"),
+            ("WeeklyRecapItems",   "ComicCaption",      "TEXT NULL"),
+            ("WeeklyRecapItems",   "ComicStatus",       "TEXT NOT NULL DEFAULT 'None'")
         };
 
         foreach (var (table, col, def) in requiredColumns)

@@ -26,6 +26,7 @@ import AdsterraBanner728x90 from './components/ads/AdsterraBanner728x90';
 const VideoSection = React.lazy(() => import('./components/VideoSection'));
 const AuthModal = React.lazy(() => import('./components/AuthModal'));
 import { api } from './services/api';
+import { composeWebFeed } from './services/feedComposer';
 import { getVerifiedUser } from './services/forumUser';
 import { getRecencyTag } from './services/articleMetadata';
 import { trackPageView, trackCategorySelect } from './services/analytics';
@@ -165,7 +166,12 @@ export default function App({ initialData = null, initialCategory = 'All' }) {
   const [sources, setSources] = useState(() => initialData?.initialSources || []);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
+  const [hasMore, setHasMore] = useState(() => {
+    if (Array.isArray(initialData?.initialArticles) && initialData.initialArticles.length > 0) {
+      return initialData.initialArticles.length >= 24;
+    }
+    return true;
+  });
 
   // Reader, Search, Notification, and Auth Modal States
   const [selectedArticle, setSelectedArticle] = useState(null);
@@ -403,6 +409,10 @@ export default function App({ initialData = null, initialCategory = 'All' }) {
     }
     if (initialData?.initialArticles?.length) {
       setArticles(initialData.initialArticles);
+      setHasMore(initialData.initialArticles.length >= 24);
+    }
+    if (initialData?.initialSponsored?.length) {
+      setSponsoredArticles(initialData.initialSponsored);
     }
     if (initialData?.initialTrendingStories?.length) {
       setTrendingStories(initialData.initialTrendingStories);
@@ -476,14 +486,14 @@ export default function App({ initialData = null, initialCategory = 'All' }) {
     try {
       const data = await api.getArticles({
         page: targetPage,
-        pageSize: 32,
+        pageSize: 24,
         category: activeCategory,
         source: selectedSource,
       });
 
       const list = Array.isArray(data) ? data : [];
       setArticles((prev) => (reset ? list : [...prev, ...list]));
-      setHasMore(list.length >= 32);
+      setHasMore(list.length >= 24);
       setPage(targetPage);
       setIsOfflineCached(false);
 
@@ -676,11 +686,11 @@ export default function App({ initialData = null, initialCategory = 'All' }) {
     return displayedArticles;
   }, [articles, displayedArticles, activeCategory]);
 
-  // Hero Carousel Stories: Curate up to 6 top verified, visually compelling, source-diverse stories
+  // Hero Carousel Stories: Curate up to 6 top verified, visually compelling, source-diverse organic stories
   const carouselStories = useMemo(() => {
     if (!allStories || allStories.length === 0) return [];
 
-    const candidates = [...allStories];
+    const candidates = allStories.filter((story) => !story.isSponsored);
     const selected = [];
     const usedSources = new Map();
 
@@ -849,24 +859,33 @@ export default function App({ initialData = null, initialCategory = 'All' }) {
     return sponsoredArticles.find((s) => s.isSponsored && s.placementZone === 'InArticle_Footer') || null;
   }, [sponsoredArticles]);
 
-  // Placement: Native In-Feed Insertion (Configurable slots)
-  const gridStoriesWithSponsor = useMemo(() => {
-    if (activeCategory === 'Saved') return latestNewsStories;
-    let list = [...latestNewsStories];
-    const storiesToInsert = inFeedSponsoredStories.length > 0
-      ? inFeedSponsoredStories
-      : (featuredSponsoredStory ? [featuredSponsoredStory] : []);
-
-    for (const sponsor of storiesToInsert) {
-      if (list.some((s) => s.id === sponsor.id)) continue;
-      const targetPos = sponsor.targetPosition && sponsor.targetPosition > 0
-        ? sponsor.targetPosition - 1
-        : 2;
-      const insertIdx = Math.min(Math.max(0, targetPos), list.length);
-      list.splice(insertIdx, 0, sponsor);
+  // Placement: Deterministic 3-Column Web Feed Composition (Sponsors + Adsterra + PWA + Orphan-Free Rows)
+  const composedGridItems = useMemo(() => {
+    if (activeCategory === 'Saved') {
+      return latestNewsStories.map((article) => ({
+        type: 'article',
+        key: article.id,
+        article,
+      }));
     }
-    return list;
-  }, [latestNewsStories, inFeedSponsoredStories, featuredSponsoredStory, activeCategory]);
+
+    return composeWebFeed({
+      organicStories: latestNewsStories,
+      sponsoredStories: inFeedSponsoredStories,
+      showPwaCard: !isInstalled && isInstallable,
+      showAdsterra: true,
+      columns: 3,
+      trimTrailingOrphans: hasMore && selectedSource === 'All',
+    });
+  }, [
+    activeCategory,
+    latestNewsStories,
+    inFeedSponsoredStories,
+    isInstalled,
+    isInstallable,
+    hasMore,
+    selectedSource,
+  ]);
 
   // Breaking News stories for the top ticker
   const breakingNewsItems = useMemo(() => {
@@ -1133,25 +1152,26 @@ export default function App({ initialData = null, initialCategory = 'All' }) {
                 </div>
               )}
 
-              {/* 4-Column Cards Grid with Placement 1 Sponsored Insertion & Adsterra Native Banner Slot 8 */}
-              {gridStoriesWithSponsor.length > 0 && (
+              {/* 3-Column Editorial Cards Grid with Deterministic Sponsored, Adsterra & PWA Placement */}
+              {composedGridItems.length > 0 && (
                 <div className="buletin-cards-grid">
-                  {gridStoriesWithSponsor.map((item, index) => (
-                    <React.Fragment key={item.id}>
+                  {composedGridItems.map((entry) => {
+                    if (entry.type === 'pwa') {
+                      return <PwaInstallFeedCard key={entry.key} onInstall={promptInstall} />;
+                    }
+                    if (entry.type === 'adsterra') {
+                      return <AdsterraNativeBanner key={entry.key} variant="card" />;
+                    }
+                    return (
                       <ArticleCard
-                        article={item}
+                        key={entry.key}
+                        article={entry.article}
                         onSelectStory={openArticle}
-                        isBookmarked={isArticleBookmarked(item.id)}
+                        isBookmarked={isArticleBookmarked(entry.article.id)}
                         onToggleBookmark={toggleBookmark}
                       />
-                      {!isInstalled && isInstallable && index === 3 && activeCategory !== 'Saved' && (
-                        <PwaInstallFeedCard onInstall={promptInstall} />
-                      )}
-                      {activeCategory !== 'Saved' && index === 6 && gridStoriesWithSponsor.length >= 7 && (
-                        <AdsterraNativeBanner variant="card" />
-                      )}
-                    </React.Fragment>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
@@ -1171,7 +1191,7 @@ export default function App({ initialData = null, initialCategory = 'All' }) {
               )}
 
               {/* Adsterra 300x250 Display Banner (Below the fold — zero LCP impact) */}
-              {activeCategory !== 'Saved' && gridStoriesWithSponsor.length > 0 && (
+              {activeCategory !== 'Saved' && composedGridItems.length > 0 && (
                 <AdsterraBanner300x250 className="adsterra-home-banner" />
               )}
             </div>

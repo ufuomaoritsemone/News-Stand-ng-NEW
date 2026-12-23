@@ -127,6 +127,51 @@ public class ArticlesSeoEndpointTests
     }
 
     [Fact]
+    public async Task GetArticles_ExcludeSponsoredTrue_ReturnsOnlyOrganicArticles()
+    {
+        var db = CreateInMemoryDb(Guid.NewGuid().ToString());
+        var slugService = new SlugService();
+        var backfillService = new ArticleSeoBackfillService(db, slugService, NullLogger<ArticleSeoBackfillService>.Instance);
+
+        db.Articles.AddRange(
+            new Article
+            {
+                Id = "art_org_1",
+                Title = "Organic National Report",
+                Slug = "organic-national-report-111111",
+                Source = "Premium Times",
+                IsSponsored = false,
+                PublishedAt = DateTime.UtcNow
+            },
+            new Article
+            {
+                Id = "art_sp_1",
+                Title = "Sponsored Partner Feature",
+                Slug = "sponsored-partner-feature-222222",
+                Source = "Partner Studio",
+                IsSponsored = true,
+                SponsorName = "Partner Brand",
+                PlacementZone = "MainPage_InFeed",
+                TargetPosition = 3,
+                PublishedAt = DateTime.UtcNow
+            });
+        await db.SaveChangesAsync();
+
+        var controller = CreateController(db, slugService, backfillService);
+
+        var filteredResult = await controller.GetArticles(excludeSponsored: true);
+        var filteredOk = Assert.IsType<OkObjectResult>(filteredResult);
+        var organicOnly = Assert.IsType<List<ArticleDto>>(filteredOk.Value);
+        var only = Assert.Single(organicOnly);
+        Assert.Equal("art_org_1", only.Id);
+
+        var defaultResult = await controller.GetArticles();
+        var defaultOk = Assert.IsType<OkObjectResult>(defaultResult);
+        var allItems = Assert.IsType<List<ArticleDto>>(defaultOk.Value);
+        Assert.Equal(2, allItems.Count);
+    }
+
+    [Fact]
     public async Task GetBySlug_ReturnsOk_WithArticleDetailDto_AndNoRawContent()
     {
         var db = CreateInMemoryDb(Guid.NewGuid().ToString());

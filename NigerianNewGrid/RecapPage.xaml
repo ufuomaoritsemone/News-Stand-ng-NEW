@@ -235,6 +235,21 @@
                                                FontAttributes="Bold"
                                                TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource DarkTextPrimary}}" />
 
+                                        <Border IsVisible="{Binding HasDisplayImage}"
+                                                StrokeShape="RoundRectangle 10"
+                                                StrokeThickness="0"
+                                                Margin="0,2,0,2">
+                                            <Image Source="{Binding DisplayImageUrl}"
+                                                   Aspect="AspectFill"
+                                                   HeightRequest="180" />
+                                        </Border>
+
+                                        <Label IsVisible="{Binding HasComicCaption}"
+                                               Text="{Binding ComicCaption}"
+                                               FontSize="11"
+                                               FontAttributes="Italic"
+                                               TextColor="{StaticResource Gray500}" />
+
                                         <Label Text="{Binding StoryBody}"
                                                FontFamily="LegacySansBook"
                                                FontSize="13"

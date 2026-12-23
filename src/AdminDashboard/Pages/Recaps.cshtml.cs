@@ -30,6 +30,20 @@ public class RecapsModel(
     [BindProperty]
     public bool ForceRegenerate { get; set; }
 
+    [BindProperty]
+    public string? ImageModelOverride { get; set; }
+
+    public string ResolveComicPreviewUrl(string? comicUrl)
+    {
+        if (string.IsNullOrWhiteSpace(comicUrl)) return string.Empty;
+        if (comicUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            comicUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return comicUrl;
+        }
+        return $"{ApiBase}/{comicUrl.TrimStart('/')}";
+    }
+
     private string ApiBase => (configuration["ApiBaseUrl"] ?? "http://localhost:56193").TrimEnd('/');
 
     public async Task OnGetAsync()
@@ -103,6 +117,8 @@ public class RecapsModel(
                     originContext = i.OriginContext,
                     weeklyDevelopment = i.WeeklyDevelopment,
                     currentOutcome = i.CurrentOutcome,
+                    comicPrompt = i.ComicPrompt,
+                    comicCaption = i.ComicCaption,
                     remove = i.Remove
                 }).ToList(),
                 personalities = Form.Personalities.Select(p => new
@@ -162,6 +178,79 @@ public class RecapsModel(
         {
             logger.LogError(ex, "Error rewriting story {ItemId} in recap {RecapId}", itemId, recapId);
             TempData["Error"] = $"Error rewriting story: {ex.Message}";
+        }
+
+        return RedirectToPage("/Recaps", new { id = recapId });
+    }
+
+    public async Task<IActionResult> OnPostGenerateComicAsync(string recapId, string itemId)
+    {
+        if (string.IsNullOrWhiteSpace(recapId) || string.IsNullOrWhiteSpace(itemId))
+            return RedirectToPage("/Recaps");
+
+        var client = httpClientFactory.CreateClient("NewsApiClient");
+        try
+        {
+            var editedItem = Form.Items.FirstOrDefault(x => x.Id == itemId);
+            var payload = new
+            {
+                customPrompt = string.IsNullOrWhiteSpace(editedItem?.ComicPrompt) ? null : editedItem.ComicPrompt.Trim(),
+                imageModel = string.IsNullOrWhiteSpace(ImageModelOverride) ? null : ImageModelOverride.Trim(),
+                forceRegenerate = true
+            };
+
+            var resp = await client.PostAsJsonAsync($"{ApiBase}/api/v1/recap/admin/{recapId}/items/{itemId}/comic", payload);
+            if (resp.IsSuccessStatusCode)
+            {
+                var updated = await resp.Content.ReadFromJsonAsync<RecapItemVm>(JsonOptions);
+                TempData["Message"] = updated?.ComicStatus == "Ready"
+                    ? $"Generated newspaper comic for \"{updated.Headline}\"."
+                    : $"Comic generation finished with status: {updated?.ComicStatus ?? "Failed"}. Check Gemini API key/model.";
+            }
+            else
+            {
+                var err = await resp.Content.ReadAsStringAsync();
+                TempData["Error"] = $"Comic generation failed: HTTP {(int)resp.StatusCode} - {err}";
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error generating comic for item {ItemId} in recap {RecapId}", itemId, recapId);
+            TempData["Error"] = $"Error generating comic: {ex.Message}";
+        }
+
+        return RedirectToPage("/Recaps", new { id = recapId });
+    }
+
+    public async Task<IActionResult> OnPostGenerateAllComicsAsync(string recapId, bool forceRegenerate = false)
+    {
+        if (string.IsNullOrWhiteSpace(recapId)) return RedirectToPage("/Recaps");
+
+        var client = httpClientFactory.CreateClient("NewsApiClient");
+        try
+        {
+            var qs = $"forceRegenerate={forceRegenerate.ToString().ToLowerInvariant()}";
+            if (!string.IsNullOrWhiteSpace(ImageModelOverride))
+            {
+                qs += $"&imageModel={Uri.EscapeDataString(ImageModelOverride.Trim())}";
+            }
+
+            var resp = await client.PostAsync($"{ApiBase}/api/v1/recap/admin/{recapId}/comics/generate-all?{qs}", null);
+            if (resp.IsSuccessStatusCode)
+            {
+                var summary = await resp.Content.ReadFromJsonAsync<GenerateAllComicsVm>(JsonOptions);
+                TempData["Message"] = $"Edition comic generation complete: {summary?.GeneratedCount ?? 0} generated, {summary?.SkippedCount ?? 0} skipped, {summary?.FailedCount ?? 0} failed.";
+            }
+            else
+            {
+                var err = await resp.Content.ReadAsStringAsync();
+                TempData["Error"] = $"Batch comic generation failed: HTTP {(int)resp.StatusCode} - {err}";
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error generating all comics for recap {RecapId}", recapId);
+            TempData["Error"] = $"Error generating all comics: {ex.Message}";
         }
 
         return RedirectToPage("/Recaps", new { id = recapId });
@@ -261,6 +350,10 @@ public class RecapsModel(
                         OriginContext = i.OriginContext,
                         WeeklyDevelopment = i.WeeklyDevelopment,
                         CurrentOutcome = i.CurrentOutcome,
+                        ComicImageUrl = i.ComicImageUrl,
+                        ComicPrompt = i.ComicPrompt,
+                        ComicCaption = i.ComicCaption,
+                        ComicStatus = i.ComicStatus,
                         SourceCount = i.SourceCount,
                         StoryClusterSlug = i.StoryClusterSlug
                     }).ToList(),
@@ -352,8 +445,19 @@ public class RecapsModel(
         public string? OriginContext { get; set; }
         public string? WeeklyDevelopment { get; set; }
         public string? CurrentOutcome { get; set; }
+        public string? ComicImageUrl { get; set; }
+        public string? ComicPrompt { get; set; }
+        public string? ComicCaption { get; set; }
+        public string ComicStatus { get; set; } = "None";
         public int SourceCount { get; set; }
         public string? StoryClusterSlug { get; set; }
+    }
+
+    public sealed class GenerateAllComicsVm
+    {
+        public int GeneratedCount { get; set; }
+        public int FailedCount { get; set; }
+        public int SkippedCount { get; set; }
     }
 
     public sealed class RecapPersonalityVm
@@ -396,6 +500,10 @@ public class RecapsModel(
         public string? OriginContext { get; set; }
         public string? WeeklyDevelopment { get; set; }
         public string? CurrentOutcome { get; set; }
+        public string? ComicImageUrl { get; set; }
+        public string? ComicPrompt { get; set; }
+        public string? ComicCaption { get; set; }
+        public string ComicStatus { get; set; } = "None";
         public int SourceCount { get; set; }
         public string? StoryClusterSlug { get; set; }
         public bool Remove { get; set; }

@@ -15,6 +15,8 @@ public interface IRecapService
     Task<WeeklyRecapResponseDto> GenerateWeeklyRecapAsync(GenerateRecapRequest? request = null, CancellationToken ct = default);
     Task<WeeklyRecapResponseDto?> UpdateRecapDraftAsync(string id, UpdateRecapDraftRequest request, CancellationToken ct = default);
     Task<RecapItemResponseDto?> RewriteStoryWithGeminiAsync(string recapId, string itemId, CancellationToken ct = default);
+    Task<RecapItemResponseDto?> GenerateStoryComicAsync(string recapId, string itemId, GenerateComicRequest? request = null, CancellationToken ct = default);
+    Task<GenerateAllComicsResponseDto?> GenerateAllEditionComicsAsync(string recapId, bool forceRegenerate = false, string? imageModelOverride = null, CancellationToken ct = default);
     Task<WeeklyRecapResponseDto?> PublishRecapAsync(string id, PublishRecapRequest? request = null, bool isAutoPublish = false, CancellationToken ct = default);
     Task<WeeklyRecapResponseDto?> UpdateRecapMediaAsync(string id, UpdateRecapMediaRequest request, CancellationToken ct = default);
     Task<int> ProcessDueAutoPublishesAsync(CancellationToken ct = default);

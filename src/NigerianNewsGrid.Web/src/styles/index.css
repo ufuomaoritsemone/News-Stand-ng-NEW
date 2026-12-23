@@ -835,7 +835,7 @@ img {
 /* ── News Articles Grid ────────────────────────────────────────────────── */
 .news-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
   gap: 24px;
   margin-bottom: 48px;
 }
@@ -2051,11 +2051,11 @@ img {
   gap: 10px;
 }
 
-/* 5. 4-Column Cards Grid & Card Anatomy */
+/* 5. 3-Column Editorial Cards Grid & Card Anatomy */
 .buletin-cards-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
   width: 100%;
   margin: 0 auto;
 }
@@ -2078,8 +2078,8 @@ img {
 .buletin-card-media {
   position: relative;
   width: 100%;
-  aspect-ratio: 1 / 1;
-  border-radius: 16px;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
   overflow: hidden;
   background: var(--bg-elevated);
   box-shadow: var(--shadow-sm);
@@ -2237,7 +2237,7 @@ img {
 
 .buletin-card-title {
   font-family: var(--font-serif);
-  font-size: 1.15rem;
+  font-size: 1.2rem;
   font-weight: 700;
   line-height: 1.32;
   color: var(--text-primary);
@@ -2256,12 +2256,12 @@ img {
 
 .buletin-card-summary {
   font-family: var(--font-body);
-  font-size: 0.85rem;
+  font-size: 0.88rem;
   color: var(--text-secondary);
-  line-height: 1.5;
-  margin-bottom: 12px;
+  line-height: 1.55;
+  margin-bottom: 14px;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -2274,6 +2274,86 @@ img {
   width: 100%;
   padding-top: 10px;
   border-top: 1px solid var(--border-subtle);
+}
+
+/* Decluttered 3-col editorial card footer: primary pills left + subtle icon-only utilities right */
+.buletin-card-footer.card-footer-decluttered {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.card-footer-primary-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.card-footer-decluttered .card-action-btn {
+  width: auto;
+  padding: 5px 10px;
+  border-radius: 7px;
+  font-size: 0.74rem;
+}
+
+.card-footer-utility-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.card-icon-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.card-icon-btn:hover {
+  background: var(--bg-elevated);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+  transform: translateY(-1px);
+}
+
+.card-icon-save:hover,
+.card-icon-save.bookmarked {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: var(--brand-green);
+}
+
+.card-icon-x:hover {
+  background: #0F172A;
+  border-color: #0F172A;
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .card-icon-x:hover {
+  background: #F8FAFC;
+  border-color: #F8FAFC;
+  color: #0F172A;
+}
+
+.card-icon-wa:hover {
+  background: rgba(37, 211, 102, 0.14);
+  border-color: rgba(37, 211, 102, 0.45);
+  color: #16a34a;
 }
 
 .card-footer-row {
@@ -2920,18 +3000,14 @@ img {
 }
 
 /* ── Responsive Adjustments ────────────────────────────────────────────── */
-@media (max-width: 1240px) {
+@media (max-width: 1024px) {
   .buletin-cards-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;
   }
 }
 
 @media (max-width: 900px) {
-  .buletin-cards-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-  }
   .hero-split-card {
     grid-template-columns: 1fr;
     gap: 20px;
@@ -2944,7 +3020,7 @@ img {
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .buletin-cards-grid {
     grid-template-columns: 1fr;
     gap: 20px;
@@ -4149,8 +4225,8 @@ img {
 
 .forum-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 24px;
 }
 
 .forum-topic-card {
@@ -11060,7 +11136,14 @@ img {
   .card-action-btn {
     min-height: 36px;
     font-size: 0.74rem;
-    padding: 6px 8px;
+    padding: 6px 10px;
+  }
+
+  .card-icon-btn {
+    width: 36px;
+    height: 36px;
+    border-color: var(--border-subtle);
+    background: var(--bg-surface);
   }
 
   .card-actions-row {
@@ -11499,23 +11582,24 @@ img {
   background: rgba(255, 255, 255, 0.1);
 }
 
-/* In-Feed PWA Promo Card */
+/* In-Feed PWA Promo Card (Sized for 3-col 16:9 card row parity) */
 .pwa-feed-promo-card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  height: 100%;
   background: linear-gradient(145deg, var(--bg-card) 0%, rgba(0, 135, 81, 0.05) 100%);
   border: 1.5px solid rgba(0, 135, 81, 0.35);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-  border-radius: var(--radius-md);
-  padding: 24px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  border-radius: 14px;
+  padding: 20px 22px;
 }
 
 .pwa-feed-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .pwa-feed-badge {
@@ -11540,27 +11624,27 @@ img {
 
 .pwa-feed-title {
   font-family: var(--font-serif);
-  font-size: 1.35rem;
+  font-size: 1.24rem;
   font-weight: 700;
   line-height: 1.3;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   color: var(--text-primary);
 }
 
 .pwa-feed-desc {
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   color: var(--text-secondary);
-  line-height: 1.55;
-  margin-bottom: 18px;
+  line-height: 1.5;
+  margin-bottom: 14px;
 }
 
 .pwa-feed-perks {
   list-style: none;
   padding: 0;
-  margin: 0 0 22px 0;
+  margin: 0 0 16px 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .pwa-feed-perks li {
@@ -12882,16 +12966,17 @@ img {
   background: var(--bg-elevated, rgba(148, 163, 184, 0.06));
 }
 
-/* Native Banner 1x1 — In-Feed Card Variant (.buletin-cards-grid) */
+/* Native Banner 1x1 — In-Feed Card Variant (.buletin-cards-grid, 3-col 16:9 card parity) */
 .adsterra-native-card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  height: 100%;
   min-height: 360px;
-  padding: 14px 16px;
+  padding: 16px 18px;
   background: var(--bg-card);
   border: 1px solid var(--border-card);
-  border-radius: var(--radius-md, 12px);
+  border-radius: 14px;
   overflow: hidden;
 }
 

@@ -42,7 +42,7 @@ export function meta({ data }) {
   const title = `${story.headline} | News Stand NG`;
   const description = (story.recapSummary || story.storyBody || "").slice(0, 155);
   const canonicalUrl = `https://newsstand.ng/recap/${detail.editionSlug}/${story.slug}`;
-  const imageUrl = toAbsoluteImageUrl(story.imageUrl) || DEFAULT_OG_IMAGE;
+  const imageUrl = toAbsoluteImageUrl(story.comicImageUrl || story.imageUrl) || DEFAULT_OG_IMAGE;
 
   return [
     { title },
@@ -84,7 +84,8 @@ export default function RecapStoryPage() {
   const { story, previousStory, nextStory } = detail;
   const canonicalUrl = `https://newsstand.ng/recap/${detail.editionSlug}/${story.slug}`;
   const editionUrl = `https://newsstand.ng/recap/${detail.editionSlug}`;
-  const imageUrl = toAbsoluteImageUrl(story.imageUrl) || DEFAULT_OG_IMAGE;
+  const heroImageSrc = story.comicImageUrl || story.imageUrl;
+  const imageUrl = toAbsoluteImageUrl(heroImageSrc) || DEFAULT_OG_IMAGE;
 
   const paragraphs = (story.storyBody || story.recapSummary || "")
     .split(/\n{2,}/)
@@ -126,7 +127,18 @@ export default function RecapStoryPage() {
         "articleBody": story.storyBody || story.recapSummary,
         "articleSection": story.category,
         "keywords": Array.isArray(story.keywords) ? story.keywords.join(", ") : story.category,
-        "image": [imageUrl],
+        "image": [
+          {
+            "@type": "ImageObject",
+            "url": imageUrl,
+            "width": 1200,
+            "height": 675,
+            ...(story.comicCaption ? { "caption": story.comicCaption } : {}),
+            ...(story.comicImageUrl
+              ? { "creator": { "@type": "Organization", "name": "News Stand NG" } }
+              : {}),
+          }
+        ],
         "datePublished": detail.editionPublishedAtUtc || story.publishedAtUtc,
         "dateModified": detail.editionUpdatedAtUtc || story.publishedAtUtc,
         "author": authorSchema,
@@ -210,6 +222,47 @@ export default function RecapStoryPage() {
               </Link>
             </div>
           </header>
+
+          {/* Primary Newspaper Editorial Comic Hero */}
+          {heroImageSrc && (
+            <figure
+              style={{
+                margin: "0 0 1.6rem",
+                borderRadius: "14px",
+                overflow: "hidden",
+                border: "1px solid var(--border-color, rgba(255,255,255,0.14))",
+                background: "#0f172a",
+              }}
+            >
+              <img
+                src={heroImageSrc}
+                alt={story.comicCaption || `Editorial cartoon illustrating ${story.headline}`}
+                width="1200"
+                height="675"
+                loading="eager"
+                style={{
+                  width: "100%",
+                  height: "auto",
+                  aspectRatio: "16 / 9",
+                  objectFit: "cover",
+                  display: "block",
+                }}
+              />
+              {story.comicCaption && (
+                <figcaption
+                  style={{
+                    padding: "0.7rem 1rem",
+                    fontSize: "0.86rem",
+                    fontStyle: "italic",
+                    color: "var(--text-muted, #9ca3af)",
+                    borderTop: "1px solid var(--border-color, rgba(255,255,255,0.08))",
+                  }}
+                >
+                  {story.comicCaption} — <strong>News Stand NG Editorial Cartoon</strong>
+                </figcaption>
+              )}
+            </figure>
+          )}
 
           {/* Multi-paragraph Magazine Storytelling Body */}
           <section aria-label="Story Narrative" style={{ fontSize: "1.06rem", lineHeight: 1.8, marginBottom: "1.75rem" }}>

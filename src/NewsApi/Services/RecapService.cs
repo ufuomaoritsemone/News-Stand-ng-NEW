@@ -18,7 +18,8 @@ public partial class RecapService(
     ILogger<RecapService> logger,
     IIndexNowService? indexNow = null,
     ISystemSettingsService? systemSettings = null,
-    IAiAuditLogger? auditLogger = null) : IRecapService
+    IAiAuditLogger? auditLogger = null,
+    IRecapComicService? comicService = null) : IRecapService
 {
     public const string DefaultEditorialDeskAuthor = "News Stand NG Editorial Desk";
     private const int DefaultReviewWindowHours = 12;
@@ -203,7 +204,9 @@ public partial class RecapService(
                 r.UpdatedAtUtc,
                 r.Items.Count,
                 r.Personalities.Count,
-                r.ThumbnailUrl ?? r.Items.OrderBy(i => i.Rank).Select(i => i.ImageUrl).FirstOrDefault(u => u != null)))
+                r.ThumbnailUrl
+                    ?? r.Items.OrderBy(i => i.Rank).Select(i => i.ComicImageUrl).FirstOrDefault(u => u != null)
+                    ?? r.Items.OrderBy(i => i.Rank).Select(i => i.ImageUrl).FirstOrDefault(u => u != null)))
             .ToListAsync(ct);
 
         var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
@@ -474,7 +477,39 @@ public partial class RecapService(
 
         recap.Items = items;
         recap.Personalities = personalities;
-        recap.ThumbnailUrl = items.Select(i => i.ImageUrl).FirstOrDefault(u => !string.IsNullOrWhiteSpace(u));
+
+        // Auto-generate Newspaper Editorial Comics for the edition when enabled and Gemini key is configured
+        if (comicService is not null && !string.IsNullOrWhiteSpace(apiKey) && await comicService.IsComicAutoGenerateEnabledAsync(ct))
+        {
+            using var comicThrottle = new SemaphoreSlim(2, 2);
+            var comicTasks = items.Select(async item =>
+            {
+                await comicThrottle.WaitAsync(ct);
+                try
+                {
+                    var res = await comicService.GenerateComicForItemAsync(item, ct: ct);
+                    item.ComicPrompt = res.ComicPrompt;
+                    item.ComicCaption = res.ComicCaption;
+                    if (res.Success && !string.IsNullOrWhiteSpace(res.ComicImageUrl))
+                    {
+                        item.ComicImageUrl = res.ComicImageUrl;
+                        item.ComicStatus = RecapComicStatus.Ready;
+                    }
+                    else
+                    {
+                        item.ComicStatus = RecapComicStatus.Failed;
+                    }
+                }
+                finally
+                {
+                    comicThrottle.Release();
+                }
+            });
+            await Task.WhenAll(comicTasks);
+        }
+
+        recap.ThumbnailUrl = items.Select(i => i.ComicImageUrl).FirstOrDefault(u => !string.IsNullOrWhiteSpace(u))
+            ?? items.Select(i => i.ImageUrl).FirstOrDefault(u => !string.IsNullOrWhiteSpace(u));
         recap.ScriptText = BuildFullScript(recap.Title, recap.EditorialIntro, items, personalities);
 
         await db.SaveChangesAsync(ct);
@@ -615,6 +650,128 @@ public partial class RecapService(
         return MapItemToDto(item);
     }
 
+    public async Task<RecapItemResponseDto?> GenerateStoryComicAsync(
+        string recapId,
+        string itemId,
+        GenerateComicRequest? request = null,
+        CancellationToken ct = default)
+    {
+        var recap = await db.WeeklyRecaps
+            .Include(r => r.Items)
+            .FirstOrDefaultAsync(r => r.Id == recapId, ct);
+
+        var item = recap?.Items.FirstOrDefault(i => i.Id.Equals(itemId, StringComparison.OrdinalIgnoreCase));
+        if (recap is null || item is null) return null;
+
+        if (comicService is null)
+        {
+            item.ComicStatus = RecapComicStatus.Failed;
+            await db.SaveChangesAsync(ct);
+            return MapItemToDto(item);
+        }
+
+        var promptToUse = !string.IsNullOrWhiteSpace(request?.CustomPrompt)
+            ? request.CustomPrompt
+            : (request?.ForceRegenerate == true ? null : item.ComicPrompt);
+
+        var res = await comicService.GenerateComicForItemAsync(
+            item,
+            customPrompt: promptToUse,
+            imageModelOverride: request?.ImageModel,
+            ct: ct);
+
+        item.ComicPrompt = res.ComicPrompt ?? item.ComicPrompt;
+        item.ComicCaption = res.ComicCaption ?? item.ComicCaption;
+
+        if (res.Success && !string.IsNullOrWhiteSpace(res.ComicImageUrl))
+        {
+            item.ComicImageUrl = res.ComicImageUrl;
+            item.ComicStatus = RecapComicStatus.Ready;
+            recap.ThumbnailUrl = OrderRecapItems(recap.Items)
+                .Select(i => i.ComicImageUrl)
+                .FirstOrDefault(u => !string.IsNullOrWhiteSpace(u)) ?? recap.ThumbnailUrl;
+        }
+        else
+        {
+            item.ComicStatus = RecapComicStatus.Failed;
+        }
+
+        recap.UpdatedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return MapItemToDto(item);
+    }
+
+    public async Task<GenerateAllComicsResponseDto?> GenerateAllEditionComicsAsync(
+        string recapId,
+        bool forceRegenerate = false,
+        string? imageModelOverride = null,
+        CancellationToken ct = default)
+    {
+        var recap = await db.WeeklyRecaps
+            .Include(r => r.Items)
+            .FirstOrDefaultAsync(r => r.Id == recapId, ct);
+
+        if (recap is null) return null;
+        if (comicService is null) return new GenerateAllComicsResponseDto(0, recap.Items.Count, 0);
+
+        int generated = 0, failed = 0, skipped = 0;
+        var targets = new List<WeeklyRecapItem>();
+
+        foreach (var item in OrderRecapItems(recap.Items))
+        {
+            if (!forceRegenerate && item.ComicStatus == RecapComicStatus.Ready && !string.IsNullOrWhiteSpace(item.ComicImageUrl))
+            {
+                skipped++;
+            }
+            else
+            {
+                targets.Add(item);
+            }
+        }
+
+        using var throttle = new SemaphoreSlim(2, 2);
+        var tasks = targets.Select(async item =>
+        {
+            await throttle.WaitAsync(ct);
+            try
+            {
+                var res = await comicService.GenerateComicForItemAsync(
+                    item,
+                    customPrompt: null,
+                    imageModelOverride: imageModelOverride,
+                    ct: ct);
+
+                item.ComicPrompt = res.ComicPrompt ?? item.ComicPrompt;
+                item.ComicCaption = res.ComicCaption ?? item.ComicCaption;
+
+                if (res.Success && !string.IsNullOrWhiteSpace(res.ComicImageUrl))
+                {
+                    item.ComicImageUrl = res.ComicImageUrl;
+                    item.ComicStatus = RecapComicStatus.Ready;
+                    Interlocked.Increment(ref generated);
+                }
+                else
+                {
+                    item.ComicStatus = RecapComicStatus.Failed;
+                    Interlocked.Increment(ref failed);
+                }
+            }
+            finally
+            {
+                throttle.Release();
+            }
+        });
+
+        await Task.WhenAll(tasks);
+
+        var leadComic = OrderRecapItems(recap.Items).Select(i => i.ComicImageUrl).FirstOrDefault(u => !string.IsNullOrWhiteSpace(u));
+        if (!string.IsNullOrWhiteSpace(leadComic)) recap.ThumbnailUrl = leadComic;
+        recap.UpdatedAtUtc = DateTime.UtcNow;
+
+        await db.SaveChangesAsync(ct);
+        return new GenerateAllComicsResponseDto(generated, failed, skipped);
+    }
+
     public async Task<WeeklyRecapResponseDto?> UpdateRecapDraftAsync(
         string id,
         UpdateRecapDraftRequest request,
@@ -656,6 +813,8 @@ public partial class RecapService(
                 entity.OriginContext = upd.OriginContext?.Trim();
                 entity.WeeklyDevelopment = upd.WeeklyDevelopment?.Trim();
                 entity.CurrentOutcome = upd.CurrentOutcome?.Trim();
+                if (upd.ComicPrompt is not null) entity.ComicPrompt = upd.ComicPrompt.Trim();
+                if (upd.ComicCaption is not null) entity.ComicCaption = TrimToLength(upd.ComicCaption.Trim(), 300);
                 if (string.IsNullOrWhiteSpace(entity.Slug))
                 {
                     entity.Slug = slugService.GenerateSlug(entity.Headline, 120);
@@ -1888,6 +2047,10 @@ public partial class RecapService(
         i.LeadArticleId,
         i.LeadArticleSlug,
         i.ImageUrl,
+        i.ComicImageUrl,
+        i.ComicPrompt,
+        i.ComicCaption,
+        i.ComicStatus,
         i.PublishedAtUtc);
 
     private static WeeklyRecapResponseDto MapToDto(WeeklyRecap recap, string? categoryFilter)

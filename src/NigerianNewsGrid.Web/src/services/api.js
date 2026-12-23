@@ -118,6 +118,7 @@ export const api = {
     contentType = '',
     todayOnly = false,
     days = null,
+    excludeSponsored = true,
   } = {}) {
     const base = getApiBaseUrl();
     const params = new URLSearchParams();
@@ -129,6 +130,7 @@ export const api = {
     if (contentType) params.append('contentType', contentType);
     if (todayOnly) params.append('todayOnly', 'true');
     if (days) params.append('days', days);
+    if (excludeSponsored && !(search && search.trim())) params.append('excludeSponsored', 'true');
 
     return fetchJson(`${base}/articles?${params.toString()}`);
   },
@@ -177,7 +179,7 @@ export const api = {
   /**
    * Fetch articles for a topic by slug.
    */
-  async getTopicArticles(slug, { page = 1, pageSize = 20 } = {}) {
+  async getTopicArticles(slug, { page = 1, pageSize = 24 } = {}) {
     const base = getApiBaseUrl();
     const params = new URLSearchParams();
     if (page) params.append('page', page);
@@ -311,7 +313,7 @@ export const api = {
   /**
    * Fetch related stories for an article.
    */
-  async getRelatedStories(id, title, category, limit = 4) {
+  async getRelatedStories(id, title, category, limit = 6) {
     const params = new URLSearchParams();
     if (id) params.append('id', id);
     if (title) params.append('title', title);

@@ -215,6 +215,42 @@
                                 </button>
                             </div>
 
+                            <div class="col-12 col-md-8 mt-3">
+                                <label class="form-label text-light small fw-semibold">Gemini Image Generation Model (Recap Newspaper Comics)</label>
+                                @{
+                                    var currentImageModel = Model.GetVal("Recap:ImageModel", "gemini-3.1-flash-image-preview");
+                                    var isStandardImageModel = currentImageModel is "gemini-3.1-flash-image-preview" or "gemini-3-pro-image-preview" or "gemini-3-pro-image" or "gemini-3.1-flash-lite-image";
+                                }
+                                <div class="input-group">
+                                    <span class="input-group-text bg-dark border-secondary text-muted"><i class="bi bi-palette-fill"></i></span>
+                                    <select class="form-select form-control-glass text-light" id="recapImageModelSelect" name="@(isStandardImageModel ? "FormInputs[Recap:ImageModel]" : "")" onchange="checkCustomRecapImageModel(this)">
+                                        <option value="gemini-3.1-flash-image-preview" selected="@(currentImageModel == "gemini-3.1-flash-image-preview" ? "selected" : null)">🎨 gemini-3.1-flash-image-preview (Recommended balance of speed &amp; quality)</option>
+                                        <option value="gemini-3-pro-image-preview" selected="@(currentImageModel == "gemini-3-pro-image-preview" ? "selected" : null)">🖼️ gemini-3-pro-image-preview (Highest editorial caricature fidelity)</option>
+                                        <option value="gemini-3-pro-image" selected="@(currentImageModel == "gemini-3-pro-image" ? "selected" : null)">🖼️ gemini-3-pro-image (Pro stable image endpoint)</option>
+                                        <option value="gemini-3.1-flash-lite-image" selected="@(currentImageModel == "gemini-3.1-flash-lite-image" ? "selected" : null)">⚡ gemini-3.1-flash-lite-image (Ultra-fast, lowest cost)</option>
+                                        <option value="custom" selected="@(!isStandardImageModel ? "selected" : null)">✏️ Custom Image Model ID...</option>
+                                    </select>
+                                    <input type="text"
+                                           id="customRecapImageModelInput"
+                                           name="@(!isStandardImageModel ? "FormInputs[Recap:ImageModel]" : "")"
+                                           class="form-control form-control-glass font-monospace text-light"
+                                           style="display: @(!isStandardImageModel ? "block" : "none");"
+                                           placeholder="e.g. gemini-3.1-flash-image-preview"
+                                           value="@currentImageModel" />
+                                </div>
+                                <small class="text-muted">Controls which Gemini native image model generates Weekly Recap 16:9 newspaper editorial cartoons. Can also be overridden per story in /Recaps.</small>
+                            </div>
+
+                            <div class="col-12 col-md-4 mt-3 d-flex align-items-center">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="recapComicAutoSwitch" name="FormInputs[Recap:ComicAutoGenerate]" value="true" @(Model.GetBool("Recap:ComicAutoGenerate", true) ? "checked" : "") />
+                                    <label class="form-check-label text-light fw-semibold" for="recapComicAutoSwitch">
+                                        Auto-Generate Recap Comics
+                                    </label>
+                                    <div class="text-muted small">Creates comics automatically when Weekly Recap drafts are generated.</div>
+                                </div>
+                            </div>
+
                             <div class="col-12 col-md-6 mt-4">
                                 <div class="form-check form-switch">
                                     <input class="form-check-input" type="checkbox" role="switch" id="aiEnrichmentSwitch" name="FormInputs[AiEnrichment:GeminiEnabled]" value="true" @(Model.GetBool("AiEnrichment:GeminiEnabled", true) ? "checked" : "") />
@@ -899,6 +935,20 @@
             customInput.style.display = 'none';
             customInput.name = '';
             selectEl.name = 'FormInputs[Gemini:Model]';
+        }
+    }
+
+    function checkCustomRecapImageModel(selectEl) {
+        const customInput = document.getElementById('customRecapImageModelInput');
+        if (selectEl.value === 'custom') {
+            customInput.style.display = 'block';
+            customInput.name = 'FormInputs[Recap:ImageModel]';
+            selectEl.name = '';
+            customInput.focus();
+        } else {
+            customInput.style.display = 'none';
+            customInput.name = '';
+            selectEl.name = 'FormInputs[Recap:ImageModel]';
         }
     }
 </script>

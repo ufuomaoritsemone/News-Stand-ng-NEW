@@ -28,6 +28,14 @@ public static class RecapNarrativeEngine
     public const string ExtractiveFallback = "Extractive-Fallback";
 }
 
+public static class RecapComicStatus
+{
+    public const string None = "None";
+    public const string Generating = "Generating";
+    public const string Ready = "Ready";
+    public const string Failed = "Failed";
+}
+
 /// <summary>
 /// Weekly editorial News Recap edition synthesizing multi-source story arcs (up to 14-day lookback)
 /// and prominent personalities, with human-in-the-loop review and future-ready audio/video fields.
@@ -182,6 +190,21 @@ public class WeeklyRecapItem
 
     [MaxLength(500)]
     public string? ImageUrl { get; set; }
+
+    /// <summary>Relative or absolute URL to the generated 16:9 Newspaper Editorial Comic WebP.</summary>
+    [MaxLength(500)]
+    public string? ComicImageUrl { get; set; }
+
+    /// <summary>Editable art-direction prompt used to generate the editorial cartoon.</summary>
+    public string? ComicPrompt { get; set; }
+
+    /// <summary>Editorial cartoon caption displayed beneath the comic in HTML and used for SEO alt/caption.</summary>
+    [MaxLength(300)]
+    public string? ComicCaption { get; set; }
+
+    /// <summary>Generation status: None | Generating | Ready | Failed.</summary>
+    [MaxLength(30)]
+    public string ComicStatus { get; set; } = RecapComicStatus.None;
 
     public DateTime PublishedAtUtc { get; set; } = DateTime.UtcNow;
 

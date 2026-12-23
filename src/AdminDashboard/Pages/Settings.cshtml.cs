@@ -64,6 +64,7 @@ public class SettingsModel : PageModel
             string[] booleanSwitchKeys =
             [
                 "AiEnrichment:GeminiEnabled",
+                "Recap:ComicAutoGenerate",
                 "LlmEntityExtraction:Enabled",
                 "IndexNow:Enabled",
                 "Feedback:Smtp:EnableSsl"

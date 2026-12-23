@@ -109,7 +109,21 @@
                                 /recap/@Model.SelectedRecap.Slug <i class="bi bi-box-arrow-up-right"></i>
                             </a>
                         </div>
-                        <div class="d-flex gap-2">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <select asp-for="ImageModelOverride" class="form-select form-select-sm" style="width: auto; max-width: 230px;" title="Optional Gemini Image Model override for comic generation">
+                                <option value="">Default Image Model (Settings)</option>
+                                <option value="gemini-3.1-flash-image-preview">gemini-3.1-flash-image-preview</option>
+                                <option value="gemini-3-pro-image-preview">gemini-3-pro-image-preview</option>
+                                <option value="gemini-3-pro-image">gemini-3-pro-image</option>
+                                <option value="gemini-3.1-flash-lite-image">gemini-3.1-flash-lite-image</option>
+                            </select>
+                            <button type="submit"
+                                    asp-page-handler="GenerateAllComics"
+                                    asp-route-recapId="@Model.SelectedRecap.Id"
+                                    class="btn btn-outline-warning btn-sm"
+                                    title="Generate Newspaper Editorial Comics for all missing stories in this edition">
+                                <i class="bi bi-palette me-1"></i>Generate All Comics
+                            </button>
                             <button type="submit" asp-page-handler="Save" class="btn btn-outline-primary btn-sm">
                                 <i class="bi bi-save me-1"></i>Save Draft
                             </button>
@@ -231,6 +245,53 @@
                                     <div class="col-md-4">
                                         <label class="form-label small text-muted mb-0">Where It Stands</label>
                                         <textarea asp-for="Form.Items[i].CurrentOutcome" class="form-control form-control-sm" rows="2"></textarea>
+                                    </div>
+                                </div>
+
+                                <!-- Newspaper Editorial Comic Studio -->
+                                <div class="mt-3 pt-3 border-top">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                        <div class="d-flex align-items-center gap-2 small">
+                                            <span class="fw-semibold"><i class="bi bi-palette-fill text-warning me-1"></i>Newspaper Editorial Comic</span>
+                                            <span class="badge @(Model.Form.Items[i].ComicStatus == "Ready" ? "text-bg-success" : Model.Form.Items[i].ComicStatus == "Failed" ? "text-bg-danger" : "text-bg-secondary")">
+                                                @Model.Form.Items[i].ComicStatus
+                                            </span>
+                                        </div>
+                                        <button type="submit"
+                                                asp-page-handler="GenerateComic"
+                                                asp-route-recapId="@Model.SelectedRecap.Id"
+                                                asp-route-itemId="@Model.Form.Items[i].Id"
+                                                class="btn btn-outline-warning btn-sm py-0 px-2">
+                                            <i class="bi bi-brush me-1"></i>@(string.IsNullOrWhiteSpace(Model.Form.Items[i].ComicImageUrl) ? "Generate Comic" : "Regenerate Comic")
+                                        </button>
+                                    </div>
+                                    <div class="row g-2 align-items-start">
+                                        <div class="col-md-4">
+                                            @if (!string.IsNullOrWhiteSpace(Model.Form.Items[i].ComicImageUrl))
+                                            {
+                                                <img src="@Model.ResolveComicPreviewUrl(Model.Form.Items[i].ComicImageUrl)"
+                                                     alt="@(Model.Form.Items[i].ComicCaption ?? Model.Form.Items[i].Headline)"
+                                                     class="img-fluid rounded border"
+                                                     style="aspect-ratio: 16 / 9; object-fit: cover; width: 100%;" />
+                                            }
+                                            else
+                                            {
+                                                <div class="border rounded d-flex align-items-center justify-content-center text-muted small"
+                                                     style="aspect-ratio: 16 / 9; width: 100%;">
+                                                    No comic generated yet
+                                                </div>
+                                            }
+                                        </div>
+                                        <div class="col-md-8">
+                                            <div class="mb-2">
+                                                <label class="form-label small text-muted mb-0">Art Direction Prompt (editable before regenerating)</label>
+                                                <textarea asp-for="Form.Items[i].ComicPrompt" class="form-control form-control-sm" rows="2" placeholder="Leave blank for automatic Gemini editorial cartoon art direction..."></textarea>
+                                            </div>
+                                            <div>
+                                                <label class="form-label small text-muted mb-0">Editorial Cartoon Caption (displayed below comic in HTML)</label>
+                                                <input asp-for="Form.Items[i].ComicCaption" class="form-control form-control-sm" maxlength="300" placeholder="Short witty newspaper cartoon caption..." />
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

@@ -42,6 +42,12 @@
     <Compile Include="..\NewsCategorizer.Trainer\SeedDataset.cs" Link="Infrastructure\SeedDataset.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="Assets\watermark-logo.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
   <Target Name="ValidateSixLaborsLicense" />
   <Target Name="SixLabors_ValidateLicense" />
 

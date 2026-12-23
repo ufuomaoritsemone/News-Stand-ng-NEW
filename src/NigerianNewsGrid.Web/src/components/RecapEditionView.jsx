@@ -312,6 +312,49 @@ export default function RecapEditionView({ recap, editions = [], isHub = false }
                     </Link>
                   </h3>
 
+                  {/* Newspaper Editorial Comic Frame (falls back to article ImageUrl) */}
+                  {(item.comicImageUrl || item.imageUrl) && (
+                    <figure
+                      style={{
+                        margin: '0 0 1rem',
+                        borderRadius: '12px',
+                        overflow: 'hidden',
+                        border: '1px solid var(--border-color, rgba(255,255,255,0.12))',
+                        background: '#0f172a',
+                      }}
+                    >
+                      <Link to={`/recap/${recap.slug}/${item.slug || item.id}`} style={{ display: 'block' }}>
+                        <img
+                          src={item.comicImageUrl || item.imageUrl}
+                          alt={item.comicCaption || `Editorial cartoon illustrating ${item.headline}`}
+                          width="1200"
+                          height="675"
+                          loading={item.rank === 1 && group.category === 'Politics' ? 'eager' : 'lazy'}
+                          style={{
+                            width: '100%',
+                            height: 'auto',
+                            aspectRatio: '16 / 9',
+                            objectFit: 'cover',
+                            display: 'block',
+                          }}
+                        />
+                      </Link>
+                      {item.comicCaption && (
+                        <figcaption
+                          style={{
+                            padding: '0.55rem 0.85rem',
+                            fontSize: '0.82rem',
+                            fontStyle: 'italic',
+                            color: 'var(--text-muted, #9ca3af)',
+                            borderTop: '1px solid var(--border-color, rgba(255,255,255,0.08))',
+                          }}
+                        >
+                          {item.comicCaption} — <strong>News Stand NG Editorial Cartoon</strong>
+                        </figcaption>
+                      )}
+                    </figure>
+                  )}
+
                   {/* Full Magazine-Style Storytelling Narrative Body */}
                   <div style={{ margin: '0 0 1.05rem', lineHeight: 1.72, fontSize: '0.98rem' }}>
                     {(item.storyBody || item.recapSummary || '')

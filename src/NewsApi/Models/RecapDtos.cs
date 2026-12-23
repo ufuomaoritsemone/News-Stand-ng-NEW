@@ -30,6 +30,10 @@ public record RecapItemResponseDto(
     string? LeadArticleId,
     string? LeadArticleSlug,
     string? ImageUrl,
+    string? ComicImageUrl,
+    string? ComicPrompt,
+    string? ComicCaption,
+    string ComicStatus,
     DateTime PublishedAtUtc);
 
 public record RecapCategoryGroupDto(
@@ -158,7 +162,19 @@ public record UpdateRecapItemRequest(
     string? OriginContext,
     string? WeeklyDevelopment,
     string? CurrentOutcome,
+    string? ComicPrompt = null,
+    string? ComicCaption = null,
     bool Remove = false);
+
+public record GenerateComicRequest(
+    string? CustomPrompt = null,
+    string? ImageModel = null,
+    bool ForceRegenerate = true);
+
+public record GenerateAllComicsResponseDto(
+    int GeneratedCount,
+    int FailedCount,
+    int SkippedCount);
 
 public record UpdateRecapPersonalityRequest(
     string Id,

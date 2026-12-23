@@ -219,7 +219,31 @@ public partial class RecapViewModel(
 
         foreach (var item in groups.SelectMany(g => g.Items))
         {
-            VisibleItems.Add(item);
+            VisibleItems.Add(NormalizeItemImageUrls(item));
         }
+    }
+
+    private RecapItemDto NormalizeItemImageUrls(RecapItemDto item)
+    {
+        var baseUrl = string.IsNullOrWhiteSpace(apiClient.BaseUrl)
+            ? NewsApiClient.DefaultProductionUrl
+            : apiClient.BaseUrl.TrimEnd('/');
+
+        string? ResolveUrl(string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return url;
+            if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                return url;
+            }
+            return $"{baseUrl}/{url.TrimStart('/')}";
+        }
+
+        return item with
+        {
+            ComicImageUrl = ResolveUrl(item.ComicImageUrl),
+            ImageUrl = ResolveUrl(item.ImageUrl)
+        };
     }
 }

@@ -359,10 +359,19 @@ public class SponsoredCampaignItem
 
     public bool IsSpecialPlacement => PlacementZone != "MainPage_InFeed" || TargetPosition is >= 1 and <= 3;
 
+    public static string FormatWebGridSlot(int slot)
+    {
+        var row = ((slot - 1) / 3) + 1;
+        var col = ((slot - 1) % 3) + 1;
+        return $"Web Row {row}, Col {col}";
+    }
+
     public string PlacementDisplay => PlacementZone switch
     {
         "MainPage_HeroSpotlight" => "🌟 Hero Spotlight Banner",
-        "MainPage_InFeed" => TargetPosition.HasValue ? $"📰 In-Feed Slot #{TargetPosition}" : "📰 In-Feed Native Card",
+        "MainPage_InFeed" => TargetPosition.HasValue
+            ? $"📰 In-Feed Slot #{TargetPosition} ({FormatWebGridSlot(TargetPosition.Value)})"
+            : "📰 In-Feed Native Card",
         "MainPage_PartnerShelf" => "🤝 Partner Shelf",
         "InArticle_Header" => "🏷️ In-Article Header",
         "InArticle_MidContent" => "📖 In-Article Mid-Body",
@@ -371,9 +380,9 @@ public class SponsoredCampaignItem
         {
             1 => "Partner Shelf #1",
             2 => "Partner Shelf #2",
-            3 => "In-Feed Slot #3",
+            3 => "In-Feed Slot #3 (Web Row 1, Col 3)",
             4 => "In-Article Footer",
-            >= 5 and <= 30 => $"In-Feed Slot #{TargetPosition}",
+            >= 5 and <= 30 => $"In-Feed Slot #{TargetPosition} ({FormatWebGridSlot(TargetPosition.Value)})",
             _ => "Standard Placement"
         }
     };

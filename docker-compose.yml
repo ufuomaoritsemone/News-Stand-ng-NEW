@@ -42,6 +42,9 @@ services:
       - YouTube__ApiKey=${YOUTUBE_API_KEY:-}
       - Gemini__ApiKey=${GEMINI_API_KEY:-}
       - Gemini__Model=${GEMINI_MODEL:-gemini-3.1-flash-lite}
+      - Recap__ImageModel=${RECAP_IMAGE_MODEL:-gemini-3.1-flash-image-preview}
+      - Recap__ComicAutoGenerate=${RECAP_COMIC_AUTO_GENERATE:-true}
+      - Recap__ComicStoragePath=/app/data/recap_comics
       - LlmEntityExtraction__Enabled=${LLM_ENTITY_EXTRACTION_ENABLED:-false}
       - AiEnrichment__GeminiEnabled=${AiEnrichment__GeminiEnabled:-true}
       - GOOGLE_APPLICATION_CREDENTIALS=/app/secrets/gcp-service-account.json
@@ -73,6 +76,7 @@ services:
     volumes:
       - audio-data:/app/data/audio
       - img-cache:/app/data/img_cache
+      - recap-comics:/app/data/recap_comics
       - ai-logs:/app/logs
       - ./secrets:/app/secrets:ro
     depends_on:
@@ -147,6 +151,9 @@ services:
       - ApiKey=${API_KEY:?Set API_KEY in .env}
       - Gemini__ApiKey=${GEMINI_API_KEY:-}
       - Gemini__Model=${GEMINI_MODEL:-gemini-3.1-flash-lite}
+      - Recap__ImageModel=${RECAP_IMAGE_MODEL:-gemini-3.1-flash-image-preview}
+      - Recap__ComicAutoGenerate=${RECAP_COMIC_AUTO_GENERATE:-true}
+      - Recap__ComicStoragePath=/app/data/recap_comics
       - LlmEntityExtraction__Enabled=${LLM_ENTITY_EXTRACTION_ENABLED:-false}
     depends_on:
       news-api:
@@ -182,6 +189,7 @@ volumes:
   pgdata:
   audio-data:
   img-cache:
+  recap-comics:
   ai-logs:
   admin-keys:
 

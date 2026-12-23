@@ -30,7 +30,16 @@ public record RecapItemDto(
     string? LeadArticleId,
     string? LeadArticleSlug,
     string? ImageUrl,
-    DateTime PublishedAtUtc);
+    DateTime PublishedAtUtc,
+    string? ComicImageUrl = null,
+    string? ComicPrompt = null,
+    string? ComicCaption = null,
+    string ComicStatus = "None")
+{
+    public string? DisplayImageUrl => !string.IsNullOrWhiteSpace(ComicImageUrl) ? ComicImageUrl : ImageUrl;
+    public bool HasDisplayImage => !string.IsNullOrWhiteSpace(DisplayImageUrl);
+    public bool HasComicCaption => !string.IsNullOrWhiteSpace(ComicCaption);
+}
 
 public record RecapCategoryGroupDto(
     string Category,

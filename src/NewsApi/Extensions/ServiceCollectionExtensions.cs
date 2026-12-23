@@ -129,7 +129,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAiAuditLogger, AiAuditLogger>();
         services.AddScoped<IArticleEnrichmentService, ArticleEnrichmentService>();
 
-        // Weekly News Recap editorial synthesis & review workflow
+        // Weekly News Recap editorial synthesis, comic generation & review workflow
+        services.AddScoped<IRecapComicService, RecapComicService>();
         services.AddScoped<IRecapService, RecapService>();
 
         // Search Console API & Crawl Diagnostics (Phase 9)

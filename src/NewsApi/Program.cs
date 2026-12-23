@@ -73,6 +73,11 @@ var audioFolder = app.Configuration["Tts:AudioStoragePath"]
     ?? Path.Combine(AppContext.BaseDirectory, "data", "audio");
 Directory.CreateDirectory(audioFolder);
 
+var comicFolder = app.Configuration["Recap:ComicStoragePath"]
+    ?? app.Configuration["Recap__ComicStoragePath"]
+    ?? Path.Combine(AppContext.BaseDirectory, "data", "recap_comics");
+Directory.CreateDirectory(comicFolder);
+
 // ── Database Initialisation ───────────────────────────────────────────────────
 // Fix #8: MigrateAsync replaces EnsureCreated + raw DDL blocks
 // Fix #9: all DB exceptions are properly logged

@@ -138,6 +138,7 @@ public class ArticlesController : ControllerBase
         [FromQuery] bool    todayOnly  = false,
         [FromQuery] int?    days       = null,
         [FromQuery] bool?   hasAiSummary = null,
+        [FromQuery] bool    excludeSponsored = false,
         [FromQuery] int     limit      = 200,
         [FromQuery] int     page       = 1,
         [FromQuery] int     pageSize   = 50,
@@ -145,6 +146,11 @@ public class ArticlesController : ControllerBase
         CancellationToken   cancellationToken = default)
     {
         var query = _db.Articles.AsNoTracking();
+
+        if (excludeSponsored)
+        {
+            query = query.Where(a => !a.IsSponsored);
+        }
 
         if (hasAiSummary.HasValue)
         {

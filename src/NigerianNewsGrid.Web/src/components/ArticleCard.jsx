@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { Link } from 'react-router';
-import { Bookmark, Flame, Megaphone, ExternalLink, MessageSquare, Share2, Check, Sparkles, Newspaper } from 'lucide-react';
+import { Bookmark, Flame, Megaphone, MessageSquare, Sparkles, Newspaper } from 'lucide-react';
 import { XIcon, WhatsAppIcon } from './SocialIcons';
-import { shareOnX, shareOnWhatsApp, shareGeneric } from '../services/share';
+import { shareOnX, shareOnWhatsApp } from '../services/share';
 import { getRecencyTag, isHotStory } from '../services/articleMetadata';
 import { formatTimeAgo, cleanEditorialSummary } from '../services/timeUtils';
 import { api, getOptimizedImageUrl, safeExternalUrl, DEFAULT_EDITORIAL_IMAGE } from '../services/api';
@@ -13,7 +13,6 @@ export default function ArticleCard({
   isBookmarked,
   onToggleBookmark,
 }) {
-  const [shareCopied, setShareCopied] = useState(false);
   const isSponsored = Boolean(article?.isSponsored);
   const articleId = article?.id;
 
@@ -38,20 +37,7 @@ export default function ArticleCard({
     }
   };
 
-  const handleGenericShare = async (e) => {
-    e.stopPropagation();
-    const res = await shareGeneric(article);
-    if (res?.method === 'clipboard') {
-      setShareCopied(true);
-      setTimeout(() => setShareCopied(false), 2200);
-    }
-  };
-
-  // Estimate reading time & Quick Read status (AI disabled for sponsored posts)
-  const hasAi = !isSponsored && Boolean(article.hasAiSummary || article.aiSummary);
-  const wordCount = (article.content || article.summary || article.title || '').split(/\s+/).length;
-  const readMinutes = Math.round(wordCount / 180);
-  const readTimeLabel = hasAi ? '⚡ Quick read' : (wordCount < 50 ? 'Quick read' : `${Math.max(1, readMinutes)} min read`);
+  // Summary display (AI disabled for sponsored posts)
   const displaySummary = isSponsored ? article.summary : (article.aiSummary || article.summary);
 
   const articlePermalink = article.slug ? `/news/${article.slug}` : `/news/${article.id}`;
@@ -75,15 +61,15 @@ export default function ArticleCard({
           aria-hidden="true"
         >
           <img
-            src={getOptimizedImageUrl(article.imageUrl, 400)}
-            srcSet={`${getOptimizedImageUrl(article.imageUrl, 320)} 320w, ${getOptimizedImageUrl(article.imageUrl, 480)} 480w, ${getOptimizedImageUrl(article.imageUrl, 640)} 640w`}
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 380px"
+            src={getOptimizedImageUrl(article.imageUrl, 640)}
+            srcSet={`${getOptimizedImageUrl(article.imageUrl, 400)} 400w, ${getOptimizedImageUrl(article.imageUrl, 640)} 640w, ${getOptimizedImageUrl(article.imageUrl, 800)} 800w`}
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 440px"
             alt={article.title}
             className="buletin-card-img"
             loading="lazy"
             decoding="async"
-            width="400"
-            height="225"
+            width="640"
+            height="360"
             onError={(e) => {
               const direct = safeExternalUrl(article.imageUrl);
               if (direct && !e.currentTarget.dataset.fallbackTried) {
@@ -182,12 +168,11 @@ export default function ArticleCard({
           </p>
         )}
 
-        {/* Card Footer: Row 1 (Quick read, Discuss, Full read) | Row 2 (Save, Post, WhatsApp) */}
-        <div className="buletin-card-footer">
-          {/* Row 1: Quick read, Discuss, Full read */}
-          <div className="card-footer-row card-footer-row-primary">
+        {/* Decluttered Card Footer: Primary pills (Quick read, Discuss, Full read) + subtle icon-only utilities (Save, X, WhatsApp) */}
+        <div className="buletin-card-footer card-footer-decluttered">
+          <div className="card-footer-primary-group">
             {/* Quick read / Sponsored Read Story button */}
-            <div className="btn-callout-wrapper action-flex-item">
+            <div className="btn-callout-wrapper">
               <button
                 type="button"
                 className="card-action-btn card-action-quickread"
@@ -209,7 +194,7 @@ export default function ArticleCard({
             </div>
 
             {/* Discuss button */}
-            <div className="btn-callout-wrapper action-flex-item">
+            <div className="btn-callout-wrapper">
               <button
                 type="button"
                 className={`card-action-btn card-action-discuss ${article.commentCount > 0 ? 'has-comments' : ''}`}
@@ -241,7 +226,7 @@ export default function ArticleCard({
             </div>
 
             {/* Full read button with Newspaper icon */}
-            <div className="btn-callout-wrapper action-flex-item">
+            <div className="btn-callout-wrapper">
               {safeExternalUrl(isSponsored ? (article.sponsorUrl || article.url) : article.url) ? (
                 <a
                   href={safeExternalUrl(isSponsored ? (article.sponsorUrl || article.url) : article.url)}
@@ -280,25 +265,24 @@ export default function ArticleCard({
             </div>
           </div>
 
-          {/* Row 2: Save, Post, WhatsApp */}
-          <div className="card-footer-row card-footer-row-secondary">
-            {/* Save / Bookmark Button */}
-            <div className="btn-callout-wrapper action-flex-item">
+          {/* Subtle Icon-Only Utility Group: Save, Post on X, WhatsApp */}
+          <div className="card-footer-utility-group" role="group" aria-label="Save and share story">
+            <div className="btn-callout-wrapper">
               <button
                 type="button"
-                className={`card-action-btn card-action-save ${isBookmarked ? 'bookmarked' : ''}`}
+                className={`card-icon-btn card-icon-save ${isBookmarked ? 'bookmarked' : ''}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   if (onToggleBookmark) onToggleBookmark(article);
                 }}
-                aria-label={isBookmarked ? 'Remove bookmark' : 'Save story'}
+                aria-label={isBookmarked ? 'Remove saved story' : 'Save story'}
+                aria-pressed={Boolean(isBookmarked)}
               >
                 <Bookmark
-                  size={12}
+                  size={14}
                   fill={isBookmarked ? 'var(--brand-green)' : 'none'}
                   color={isBookmarked ? 'var(--brand-green)' : 'currentColor'}
                 />
-                <span>{isBookmarked ? 'Saved' : 'Save'}</span>
               </button>
               <div className="btn-callout top">
                 <span className="btn-callout-title">{isBookmarked ? 'Saved Story' : 'Save Story'}</span>
@@ -308,19 +292,17 @@ export default function ArticleCard({
               </div>
             </div>
 
-            {/* Post on X */}
-            <div className="btn-callout-wrapper action-flex-item">
+            <div className="btn-callout-wrapper">
               <button
                 type="button"
-                className="card-action-btn card-action-x"
+                className="card-icon-btn card-icon-x"
                 onClick={(e) => {
                   e.stopPropagation();
                   shareOnX(article);
                 }}
                 aria-label="Post to X (Twitter)"
               >
-                <XIcon size={12} />
-                <span>Post</span>
+                <XIcon size={13} />
               </button>
               <div className="btn-callout top">
                 <span className="btn-callout-title">Share on X</span>
@@ -328,19 +310,17 @@ export default function ArticleCard({
               </div>
             </div>
 
-            {/* Share on WhatsApp */}
-            <div className="btn-callout-wrapper action-flex-item">
+            <div className="btn-callout-wrapper">
               <button
                 type="button"
-                className="card-action-btn card-action-wa"
+                className="card-icon-btn card-icon-wa"
                 onClick={(e) => {
                   e.stopPropagation();
                   shareOnWhatsApp(article);
                 }}
                 aria-label="Share on WhatsApp"
               >
-                <WhatsAppIcon size={13} color="#25D366" />
-                <span>WhatsApp</span>
+                <WhatsAppIcon size={14} color="#25D366" />
               </button>
               <div className="btn-callout top">
                 <span className="btn-callout-title">Share on WhatsApp</span>

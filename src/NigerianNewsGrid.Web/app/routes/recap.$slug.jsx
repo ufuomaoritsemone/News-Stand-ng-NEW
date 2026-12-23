@@ -19,7 +19,8 @@ export function meta({ data }) {
     recap.editorialIntro?.slice(0, 155) ||
     "Original weekly Nigerian news synthesis from News Stand NG Editorial Desk.";
   const canonicalUrl = `https://newsstand.ng/recap/${recap.slug}`;
-  const imageUrl = toAbsoluteImageUrl(recap.thumbnailUrl) || DEFAULT_OG_IMAGE;
+  const leadComic = (recap.categories || []).flatMap((c) => c.items || []).find((i) => i.comicImageUrl)?.comicImageUrl;
+  const imageUrl = toAbsoluteImageUrl(leadComic || recap.thumbnailUrl) || DEFAULT_OG_IMAGE;
 
   return [
     { title },
@@ -65,8 +66,9 @@ export async function loader({ params }) {
 export default function RecapSlugPage() {
   const { recap, editions } = useLoaderData();
   const canonicalUrl = `https://newsstand.ng/recap/${recap.slug}`;
-  const imageUrl = toAbsoluteImageUrl(recap.thumbnailUrl) || DEFAULT_OG_IMAGE;
   const allItems = (recap.categories || []).flatMap((c) => c.items || []);
+  const leadComic = allItems.find((i) => i.comicImageUrl)?.comicImageUrl;
+  const imageUrl = toAbsoluteImageUrl(leadComic || recap.thumbnailUrl) || DEFAULT_OG_IMAGE;
 
   const isEditorialDesk =
     !recap.authorName ||

@@ -54,7 +54,11 @@ public class RecapClientTests
                         true, DateTime.UtcNow.AddDays(-10),
                         "Started last week", "Passed second reading", "Heads to committee",
                         [new RecapTimelineStepDto("Dec 10", "Passed second reading", "Punch")],
-                        "Script", 4, 6, 18.5, "cluster-1", "tax-reform-bill", "art-1", "tax-bill-1", null, DateTime.UtcNow)
+                        "Script", 4, 6, 18.5, "cluster-1", "tax-reform-bill", "art-1", "tax-bill-1", null, DateTime.UtcNow,
+                        ComicImageUrl: "/api/v1/recap/comics/tax-reform-bill-abc123.webp",
+                        ComicPrompt: "Classic Nigerian editorial cartoon of scales",
+                        ComicCaption: "Weighing the states' share.",
+                        ComicStatus: "Ready")
                 ])
             ],
             Personalities:
@@ -81,6 +85,8 @@ public class RecapClientTests
         Assert.Equal("nigeria-news-recap-dec-7-13-2026", result.Slug);
         Assert.Single(result.Categories);
         Assert.True(result.Categories[0].Items[0].IsMultiWeekThread);
+        Assert.Equal("/api/v1/recap/comics/tax-reform-bill-abc123.webp", result.Categories[0].Items[0].DisplayImageUrl);
+        Assert.Equal("Ready", result.Categories[0].Items[0].ComicStatus);
         Assert.Single(result.Personalities);
         Assert.Equal("Bola Tinubu", result.Personalities[0].Name);
     }
