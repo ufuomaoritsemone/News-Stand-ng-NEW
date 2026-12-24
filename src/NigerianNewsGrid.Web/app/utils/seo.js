@@ -4,10 +4,80 @@
  */
 
 export const SITE_URL = "https://newsstand.ng";
+export const ORGANIZATION_ID = `${SITE_URL}/#organization`;
 export const DEFAULT_OG_IMAGE = `${SITE_URL}/newsstand-masthead.png`;
 
 /** Thin-content threshold — must match SeoController.MinTopicArticlesForIndexing in NewsApi. */
 export const MIN_TOPIC_ARTICLES_FOR_INDEXING = 5;
+
+/**
+ * Truncates text cleanly on a word boundary so SERP titles and meta descriptions never cut mid-word.
+ */
+export function truncateAtWordBoundary(text, maxLen = 155) {
+  if (!text || typeof text !== "string") return "";
+  const cleaned = text.replace(/^#{1,6}\s+/gm, "").replace(/\s+/g, " ").trim();
+  if (cleaned.length <= maxLen) return cleaned;
+  const slice = cleaned.slice(0, maxLen - 1);
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace > maxLen * 0.6 ? slice.slice(0, lastSpace) : slice;
+  return `${cut.replace(/[,;:\-–—]+$/, "").trim()}…`;
+}
+
+/**
+ * Builds a SERP-friendly <title> capped cleanly around 65 chars while preserving the brand suffix.
+ */
+export function buildSeoTitle(headline, suffix = " | News Stand NG", maxTotalLen = 68) {
+  const clean = String(headline || "").replace(/\s+/g, " ").trim();
+  if (!clean) return `News Stand NG`;
+  const maxHeadlineLen = Math.max(30, maxTotalLen - suffix.length);
+  if (clean.length <= maxHeadlineLen) return `${clean}${suffix}`;
+  return `${truncateAtWordBoundary(clean, maxHeadlineLen)}${suffix}`;
+}
+
+/**
+ * Builds a schema.org ItemList prioritizing original Weekly Recap stories ahead of aggregated articles.
+ */
+export function buildRecapAndArticleItemList(recap, articles, startPosition = 1, maxRecapItems = 8, maxTotal = 20) {
+  const items = [];
+  let position = startPosition;
+
+  if (recap?.slug && Array.isArray(recap.categories)) {
+    const recapStories = recap.categories
+      .flatMap((g) => g.items || [])
+      .filter((i) => i && (i.slug || i.id))
+      .slice(0, maxRecapItems);
+
+    for (const story of recapStories) {
+      items.push({
+        "@type": "ListItem",
+        position: position++,
+        url: `${SITE_URL}/recap/${recap.slug}/${story.slug || story.id}`,
+        ...(story.headline ? { name: story.headline } : {}),
+      });
+    }
+  }
+
+  if (Array.isArray(articles)) {
+    for (const a of articles) {
+      if (items.length >= maxTotal) break;
+      if (!a || a.isSponsored || !(a.slug || a.id)) continue;
+      items.push({
+        "@type": "ListItem",
+        position: position++,
+        url: `${SITE_URL}/news/${a.slug || a.id}`,
+        ...(a.title ? { name: a.title } : {}),
+      });
+    }
+  }
+
+  if (items.length === 0) return undefined;
+  return {
+    "@type": "ItemList",
+    itemListOrder: "https://schema.org/ItemListOrderDescending",
+    numberOfItems: items.length,
+    itemListElement: items,
+  };
+}
 
 /**
  * Normalizes an image URL to an absolute https URL (required by Google for JSON-LD and OG images).

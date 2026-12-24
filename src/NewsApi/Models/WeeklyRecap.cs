@@ -28,6 +28,43 @@ public static class RecapNarrativeEngine
     public const string ExtractiveFallback = "Extractive-Fallback";
 }
 
+public static class RecapCadence
+{
+    public const string Daily = "Daily";
+    public const string Weekly = "Weekly";
+
+    public static string Normalize(string? value) =>
+        string.Equals(value?.Trim(), Daily, StringComparison.OrdinalIgnoreCase)
+            ? Daily
+            : Weekly;
+
+    public static string? NormalizeFilter(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var trimmed = value.Trim();
+        if (trimmed.Equals("All", StringComparison.OrdinalIgnoreCase)) return null;
+        if (trimmed.Equals(Daily, StringComparison.OrdinalIgnoreCase)) return Daily;
+        if (trimmed.Equals(Weekly, StringComparison.OrdinalIgnoreCase)) return Weekly;
+        return null;
+    }
+}
+
+public static class RecapComicMode
+{
+    public const string LeadOnly = "LeadOnly";
+    public const string All = "All";
+    public const string None = "None";
+
+    public static string Normalize(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return LeadOnly;
+        var trimmed = value.Trim();
+        if (trimmed.Equals(All, StringComparison.OrdinalIgnoreCase)) return All;
+        if (trimmed.Equals(None, StringComparison.OrdinalIgnoreCase)) return None;
+        return LeadOnly;
+    }
+}
+
 public static class RecapComicStatus
 {
     public const string None = "None";
@@ -37,8 +74,9 @@ public static class RecapComicStatus
 }
 
 /// <summary>
-/// Weekly editorial News Recap edition synthesizing multi-source story arcs (up to 14-day lookback)
-/// and prominent personalities, with human-in-the-loop review and future-ready audio/video fields.
+/// Editorial News Recap edition ("Daily" Mon–Sat digest or "Weekly" Sunday flagship synthesis)
+/// combining multi-source story continuity and prominent personalities, with human-in-the-loop review
+/// and future-ready audio/video fields.
 /// </summary>
 public class WeeklyRecap
 {
@@ -46,12 +84,17 @@ public class WeeklyRecap
     [MaxLength(64)]
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
 
-    /// <summary>ISO week key (e.g. "2026-W50") used for deduplication and week-based lookups.</summary>
+    /// <summary>Edition cadence: "Daily" (Mon–Sat) or "Weekly" (Sunday flagship).</summary>
+    [Required]
+    [MaxLength(20)]
+    public string Cadence { get; set; } = RecapCadence.Weekly;
+
+    /// <summary>Unique period key ("2026-W50" for Weekly; "2026-12-24" for Daily) used for deduplication and lookups.</summary>
     [Required]
     [MaxLength(20)]
     public string WeekKey { get; set; } = string.Empty;
 
-    /// <summary>Immutable keyword-rich canonical URL slug (e.g. "nigeria-news-recap-dec-7-13-2026").</summary>
+    /// <summary>Immutable keyword-rich canonical URL slug (e.g. "nigeria-news-recap-dec-7-13-2026" or "nigeria-daily-news-recap-dec-24-2026").</summary>
     [Required]
     [MaxLength(160)]
     public string Slug { get; set; } = string.Empty;

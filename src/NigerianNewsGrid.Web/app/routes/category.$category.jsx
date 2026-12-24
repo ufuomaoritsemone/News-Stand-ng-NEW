@@ -2,7 +2,15 @@ import React from "react";
 import { useLoaderData } from "react-router";
 import App from "../../src/App";
 import { api } from "../../src/services/api";
-import { SITE_URL, DEFAULT_OG_IMAGE, paginatedUrl, paginationLinks, buildArticleItemList } from "../utils/seo";
+import {
+  SITE_URL,
+  DEFAULT_OG_IMAGE,
+  ORGANIZATION_ID,
+  paginatedUrl,
+  paginationLinks,
+  buildRecapAndArticleItemList,
+  safeJsonLd,
+} from "../utils/seo";
 
 function capitalizeCategory(cat) {
   if (!cat) return "News";
@@ -65,11 +73,12 @@ export async function loader({ params, request }) {
   const pageSize = 24;
 
   try {
-    const [articlesData, categories, sources, sponsored] = await Promise.all([
+    const [articlesData, categories, sources, sponsored, categoryRecap] = await Promise.all([
       api.getArticles({ category, page, pageSize }),
       api.getCategories().catch(() => []),
       api.getSources().catch(() => []),
       api.getSponsoredArticles().catch(() => []),
+      page === 1 ? api.getLatestRecap({ category }).catch(() => null) : Promise.resolve(null),
     ]);
 
     const articles = Array.isArray(articlesData)
@@ -88,6 +97,7 @@ export async function loader({ params, request }) {
       initialCategories: Array.isArray(categories) && categories.length > 0 ? categories : null,
       initialSources: Array.isArray(sources) && sources.length > 0 ? sources : null,
       initialSponsored: Array.isArray(sponsored) ? sponsored : [],
+      initialRecap: categoryRecap || null,
     };
   } catch (err) {
     if (err instanceof Response) throw err;
@@ -103,27 +113,29 @@ export default function CategoryPage() {
   const data = useLoaderData();
   const page = data.page || 1;
   const pageSize = data.pageSize || 24;
-  const categoryItemList = buildArticleItemList(data.initialArticles, (page - 1) * pageSize + 1, pageSize);
+  const categoryItemList = buildRecapAndArticleItemList(
+    page === 1 ? data.initialRecap : null,
+    data.initialArticles,
+    (page - 1) * pageSize + 1,
+    5,
+    pageSize
+  );
 
   const categoryJsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
     "name": `${data.category} News Nigeria`,
-    "description": `Curated ${data.category.toLowerCase()} news in Nigeria across verified publications.`,
+    "description": `Original ${data.category.toLowerCase()} weekly recaps and curated breaking news in Nigeria across verified publications.`,
     "url": paginatedUrl(`/category/${encodeURIComponent(data.category.toLowerCase())}`, page),
     ...(categoryItemList ? { "mainEntity": categoryItemList } : {}),
-    "publisher": {
-      "@type": "NewsMediaOrganization",
-      "name": "News Stand NG",
-      "url": "https://newsstand.ng"
-    }
+    "publisher": { "@id": ORGANIZATION_ID }
   };
 
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(categoryJsonLd).replace(/</g, "\\u003c") }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(categoryJsonLd) }}
       />
       <App key={data.category} initialData={data} initialCategory={data.category} />
     </>

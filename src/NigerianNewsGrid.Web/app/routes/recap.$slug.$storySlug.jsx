@@ -1,8 +1,15 @@
 import React from "react";
 import { useLoaderData, Link } from "react-router";
-import { api } from "../../src/services/api";
+import { api, getOptimizedImageUrl } from "../../src/services/api";
 import Footer from "../../src/components/Footer";
-import { DEFAULT_OG_IMAGE, toAbsoluteImageUrl } from "../utils/seo";
+import {
+  DEFAULT_OG_IMAGE,
+  ORGANIZATION_ID,
+  buildSeoTitle,
+  safeJsonLd,
+  toAbsoluteImageUrl,
+  truncateAtWordBoundary,
+} from "../utils/seo";
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,6 +20,7 @@ import {
   ShieldCheck,
   UserCheck,
   Sparkles,
+  Tag,
 } from "lucide-react";
 
 function formatWatDate(iso) {
@@ -29,6 +37,26 @@ function formatWatDate(iso) {
   }
 }
 
+/**
+ * Splits magazine narrative body into structured blocks supporting Markdown `##` / `###` subheadings
+ * while staying 100% backwards-compatible with plain multi-paragraph text.
+ */
+function parseStoryBlocks(bodyText) {
+  return (bodyText || "")
+    .split(/\n{2,}/)
+    .map((chunk) => chunk.trim())
+    .filter(Boolean)
+    .map((chunk) => {
+      if (chunk.startsWith("### ")) {
+        return { type: "h3", text: chunk.slice(4).trim() };
+      }
+      if (chunk.startsWith("## ")) {
+        return { type: "h2", text: chunk.slice(3).trim() };
+      }
+      return { type: "p", text: chunk };
+    });
+}
+
 export function meta({ data }) {
   if (!data?.detail?.story) {
     return [
@@ -39,10 +67,11 @@ export function meta({ data }) {
 
   const { detail } = data;
   const { story } = detail;
-  const title = `${story.headline} | News Stand NG`;
-  const description = (story.recapSummary || story.storyBody || "").slice(0, 155);
+  const title = buildSeoTitle(story.headline);
+  const description = truncateAtWordBoundary(story.recapSummary || story.storyBody || "", 155);
   const canonicalUrl = `https://newsstand.ng/recap/${detail.editionSlug}/${story.slug}`;
   const imageUrl = toAbsoluteImageUrl(story.comicImageUrl || story.imageUrl) || DEFAULT_OG_IMAGE;
+  const keywords = Array.isArray(story.keywords) ? story.keywords.filter(Boolean) : [];
 
   return [
     { title },
@@ -51,17 +80,25 @@ export function meta({ data }) {
     { name: "robots", content: "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" },
     { property: "og:type", content: "article" },
     { property: "og:site_name", content: "News Stand NG" },
-    { property: "og:title", content: title },
+    { property: "og:title", content: story.headline },
     { property: "og:description", content: description },
     { property: "og:url", content: canonicalUrl },
     { property: "og:image", content: imageUrl },
+    { property: "og:image:secure_url", content: imageUrl },
+    { property: "og:image:width", content: "1200" },
+    { property: "og:image:height", content: "675" },
+    { property: "og:image:alt", content: story.comicCaption || story.headline },
     { property: "article:published_time", content: detail.editionPublishedAtUtc || story.publishedAtUtc },
     { property: "article:modified_time", content: detail.editionUpdatedAtUtc || story.publishedAtUtc },
     { property: "article:section", content: story.category },
+    ...keywords.slice(0, 6).map((kw) => ({ property: "article:tag", content: kw })),
     { name: "twitter:card", content: "summary_large_image" },
-    { name: "twitter:title", content: title },
+    { name: "twitter:title", content: story.headline },
     { name: "twitter:description", content: description },
     { name: "twitter:image", content: imageUrl },
+    ...(imageUrl !== DEFAULT_OG_IMAGE
+      ? [{ tagName: "link", rel: "preload", as: "image", href: imageUrl, fetchpriority: "high" }]
+      : []),
   ];
 }
 
@@ -81,16 +118,20 @@ export async function loader({ params }) {
 
 export default function RecapStoryPage() {
   const { detail } = useLoaderData();
-  const { story, previousStory, nextStory } = detail;
+  const { story, previousStory, nextStory, relatedTopics = [] } = detail;
+  const isDaily = String(detail.cadence || "").toLowerCase() === "daily";
   const canonicalUrl = `https://newsstand.ng/recap/${detail.editionSlug}/${story.slug}`;
   const editionUrl = `https://newsstand.ng/recap/${detail.editionSlug}`;
-  const heroImageSrc = story.comicImageUrl || story.imageUrl;
-  const imageUrl = toAbsoluteImageUrl(heroImageSrc) || DEFAULT_OG_IMAGE;
+  const heroImageSrc = story.comicImageUrl
+    ? story.comicImageUrl
+    : (story.imageUrl ? getOptimizedImageUrl(story.imageUrl, 1200) : null);
+  const imageUrl = toAbsoluteImageUrl(story.comicImageUrl || story.imageUrl) || DEFAULT_OG_IMAGE;
 
-  const paragraphs = (story.storyBody || story.recapSummary || "")
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const rawBody = story.storyBody || story.recapSummary || "";
+  const blocks = parseStoryBlocks(rawBody);
+  const plainBody = rawBody.replace(/^#{1,6}\s+/gm, "").replace(/\s+/g, " ").trim();
+  const wordCount = plainBody ? plainBody.split(/\s+/).length : 0;
+  const readMinutes = Math.max(2, Math.round(wordCount / 200));
 
   const isEditorialDesk =
     !detail.authorName ||
@@ -107,8 +148,10 @@ export default function RecapStoryPage() {
         "@type": "Person",
         "name": detail.authorName,
         ...(detail.authorRole ? { "jobTitle": detail.authorRole } : {}),
+        "url": "https://newsstand.ng/about",
       };
 
+  const keywordsList = Array.isArray(story.keywords) ? story.keywords.filter(Boolean) : [];
   const structuredData = {
     "@context": "https://schema.org",
     "@graph": [
@@ -117,16 +160,31 @@ export default function RecapStoryPage() {
         "@id": `${canonicalUrl}#article`,
         "mainEntityOfPage": { "@type": "WebPage", "@id": canonicalUrl },
         "isPartOf": {
-          "@type": "AnalysisNewsArticle",
-          "@id": `${editionUrl}#article`,
+          "@type": "CollectionPage",
+          "@id": `${editionUrl}#edition`,
           "name": detail.editionTitle,
           "url": editionUrl,
         },
         "headline": story.headline,
-        "description": story.recapSummary,
-        "articleBody": story.storyBody || story.recapSummary,
+        "description": truncateAtWordBoundary(story.recapSummary || plainBody, 160),
+        "articleBody": plainBody,
+        "wordCount": wordCount,
+        "inLanguage": "en-NG",
+        "isAccessibleForFree": true,
         "articleSection": story.category,
-        "keywords": Array.isArray(story.keywords) ? story.keywords.join(", ") : story.category,
+        "keywords": keywordsList.length > 0 ? keywordsList.join(", ") : story.category,
+        ...(keywordsList.length > 0
+          ? {
+              "about": keywordsList.slice(0, 6).map((kw) => ({
+                "@type": "Thing",
+                "name": kw,
+              })),
+            }
+          : {}),
+        "speakable": {
+          "@type": "SpeakableSpecification",
+          "cssSelector": [".recap-story-headline", ".recap-story-lead"],
+        },
         "image": [
           {
             "@type": "ImageObject",
@@ -135,24 +193,18 @@ export default function RecapStoryPage() {
             "height": 675,
             ...(story.comicCaption ? { "caption": story.comicCaption } : {}),
             ...(story.comicImageUrl
-              ? { "creator": { "@type": "Organization", "name": "News Stand NG" } }
+              ? {
+                  "creator": { "@id": ORGANIZATION_ID },
+                  "creditText": "News Stand NG Editorial Cartoon",
+                  "copyrightNotice": "© News Stand NG",
+                }
               : {}),
-          }
+          },
         ],
         "datePublished": detail.editionPublishedAtUtc || story.publishedAtUtc,
         "dateModified": detail.editionUpdatedAtUtc || story.publishedAtUtc,
         "author": authorSchema,
-        "publisher": {
-          "@type": "NewsMediaOrganization",
-          "name": "News Stand NG",
-          "url": "https://newsstand.ng",
-          "logo": {
-            "@type": "ImageObject",
-            "url": "https://newsstand.ng/logo.png",
-            "width": 512,
-            "height": 512,
-          },
-        },
+        "publisher": { "@id": ORGANIZATION_ID },
         ...(story.storyClusterSlug
           ? { "isBasedOn": `https://newsstand.ng/story/${story.storyClusterSlug}` }
           : {}),
@@ -160,7 +212,7 @@ export default function RecapStoryPage() {
       {
         "@type": "BreadcrumbList",
         "itemListElement": [
-          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://newsstand.ng" },
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://newsstand.ng/" },
           { "@type": "ListItem", "position": 2, "name": "News Recap", "item": "https://newsstand.ng/recap" },
           { "@type": "ListItem", "position": 3, "name": detail.editionTitle, "item": editionUrl },
           { "@type": "ListItem", "position": 4, "name": story.headline, "item": canonicalUrl },
@@ -169,12 +221,36 @@ export default function RecapStoryPage() {
     ],
   };
 
+  let seenFirstParagraph = false;
+
   return (
     <div style={{ minHeight: "100vh" }}>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(structuredData) }}
       />
+
+      {/* Consistent Site Masthead Header */}
+      <header className="article-page-header">
+        <div className="article-header-container">
+          <Link to={`/recap/${detail.editionSlug}`} className="article-header-back-btn" title={`Back to ${isDaily ? "Daily" : "Weekly"} Recap Edition`}>
+            <ArrowLeft size={18} />
+            <span>{detail.editionWeekKey} Recap</span>
+          </Link>
+
+          <Link to="/" className="article-header-brand">
+            <span className="brand-dot" />
+            <span className="brand-title">News Stand NG</span>
+          </Link>
+
+          <Link
+            to="/recap"
+            style={{ fontSize: "0.84rem", fontWeight: 700, color: "var(--accent-primary, #e11d48)", textDecoration: "none" }}
+          >
+            All Recaps
+          </Link>
+        </div>
+      </header>
 
       <main className="app-container" style={{ maxWidth: "820px", margin: "0 auto", padding: "1.5rem 1rem 3rem" }}>
         {/* Breadcrumb */}
@@ -185,28 +261,36 @@ export default function RecapStoryPage() {
           <span>/</span>
           <Link to={`/recap/${detail.editionSlug}`} style={{ color: "inherit", textDecoration: "none" }}>{detail.editionWeekKey}</Link>
           <span>/</span>
-          <span style={{ color: "var(--text-primary, inherit)" }}>{story.category}</span>
+          <Link to={`/category/${encodeURIComponent((story.category || "general").toLowerCase())}`} style={{ color: "var(--text-primary, inherit)", textDecoration: "none" }}>
+            {story.category}
+          </Link>
         </nav>
 
         <article>
           <header style={{ marginBottom: "1.5rem" }}>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.55rem", marginBottom: "0.6rem", fontSize: "0.8rem", fontWeight: 700 }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem", textTransform: "uppercase", color: "var(--accent-primary, #e11d48)" }}>
-                <Sparkles size={13} /> {story.category} · Weekly Recap Story
+                <Sparkles size={13} /> {story.category} · Original {isDaily ? "Daily" : "Weekly"} Recap
               </span>
               {story.isMultiWeekThread && (
                 <span style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem", padding: "0.15rem 0.6rem", borderRadius: "999px", background: "rgba(245, 158, 11, 0.16)", color: "#f59e0b" }}>
-                  <Clock size={12} /> 2-Week Thread
+                  <Clock size={12} /> {isDaily ? "Continuing Thread" : "2-Week Thread"}
                 </span>
               )}
               <span style={{ color: "var(--text-muted, #9ca3af)", fontWeight: 500 }}>
-                <Layers size={12} style={{ verticalAlign: "middle" }} /> {story.sourceCount} {story.sourceCount === 1 ? "outlet" : "outlets"}
+                <Layers size={12} style={{ verticalAlign: "middle" }} /> {story.sourceCount} {story.sourceCount === 1 ? "outlet" : "outlets"} · {readMinutes} min read
               </span>
             </div>
 
-            <h1 style={{ margin: "0 0 0.75rem", fontSize: "clamp(1.65rem, 3.2vw, 2.3rem)", lineHeight: 1.22 }}>
+            <h1 className="recap-story-headline" style={{ margin: "0 0 0.75rem", fontSize: "clamp(1.65rem, 3.2vw, 2.3rem)", lineHeight: 1.22 }}>
               {story.headline}
             </h1>
+
+            {story.recapSummary && (
+              <p className="recap-story-lead" style={{ margin: "0 0 1rem", fontSize: "1.08rem", lineHeight: 1.55, color: "var(--text-secondary, #cbd5e1)" }}>
+                {story.recapSummary}
+              </p>
+            )}
 
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "1rem", fontSize: "0.85rem", color: "var(--text-muted, #9ca3af)", paddingBottom: "1rem", borderBottom: "1px solid var(--border-color, rgba(255,255,255,0.1))" }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", color: "var(--text-primary, inherit)", fontWeight: 600 }}>
@@ -240,6 +324,8 @@ export default function RecapStoryPage() {
                 width="1200"
                 height="675"
                 loading="eager"
+                fetchPriority="high"
+                decoding="async"
                 style={{
                   width: "100%",
                   height: "auto",
@@ -264,13 +350,31 @@ export default function RecapStoryPage() {
             </figure>
           )}
 
-          {/* Multi-paragraph Magazine Storytelling Body */}
-          <section aria-label="Story Narrative" style={{ fontSize: "1.06rem", lineHeight: 1.8, marginBottom: "1.75rem" }}>
-            {paragraphs.map((para, i) => (
-              <p key={i} style={{ margin: "0 0 1.15rem" }}>
-                {para}
-              </p>
-            ))}
+          {/* Multi-paragraph Magazine Storytelling Body with Semantic Subheadings */}
+          <section aria-label="Story Narrative" style={{ fontSize: "1.06rem", lineHeight: 1.82, marginBottom: "1.75rem" }}>
+            {blocks.map((block, i) => {
+              if (block.type === "h2") {
+                return (
+                  <h2 key={i} style={{ margin: "1.65rem 0 0.65rem", fontSize: "1.3rem", lineHeight: 1.3 }}>
+                    {block.text}
+                  </h2>
+                );
+              }
+              if (block.type === "h3") {
+                return (
+                  <h3 key={i} style={{ margin: "1.35rem 0 0.5rem", fontSize: "1.12rem", lineHeight: 1.35 }}>
+                    {block.text}
+                  </h3>
+                );
+              }
+              const isLead = !seenFirstParagraph && !story.recapSummary;
+              seenFirstParagraph = true;
+              return (
+                <p key={i} className={isLead ? "recap-story-lead" : undefined} style={{ margin: "0 0 1.15rem" }}>
+                  {block.text}
+                </p>
+              );
+            })}
           </section>
 
           {/* Story Arc Breakdown */}
@@ -313,6 +417,33 @@ export default function RecapStoryPage() {
                   </li>
                 ))}
               </ol>
+            </section>
+          )}
+
+          {/* Related Topic Hubs (Internal Semantic Linking) */}
+          {Array.isArray(relatedTopics) && relatedTopics.length > 0 && (
+            <section aria-label="Related Topic Hubs" style={{ marginBottom: "1.5rem" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.82rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-muted, #9ca3af)", marginBottom: "0.55rem" }}>
+                <Tag size={13} /> Related Topic Coverage
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+                {relatedTopics.map((topic) => (
+                  <Link
+                    key={topic.slug}
+                    to={`/topic/${topic.slug}`}
+                    style={{
+                      padding: "0.3rem 0.75rem",
+                      borderRadius: "999px",
+                      border: "1px solid var(--border-color, rgba(255,255,255,0.14))",
+                      fontSize: "0.82rem",
+                      textDecoration: "none",
+                      color: "inherit",
+                    }}
+                  >
+                    {topic.name}
+                  </Link>
+                ))}
+              </div>
             </section>
           )}
 

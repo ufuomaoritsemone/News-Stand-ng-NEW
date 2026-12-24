@@ -247,7 +247,57 @@
                                     <label class="form-check-label text-light fw-semibold" for="recapComicAutoSwitch">
                                         Auto-Generate Recap Comics
                                     </label>
-                                    <div class="text-muted small">Creates comics automatically when Weekly Recap drafts are generated.</div>
+                                    <div class="text-muted small">Master toggle for automatic comic generation when Recap drafts are created.</div>
+                                </div>
+                            </div>
+
+                            <!-- Daily & Weekly Recap Schedule Controls -->
+                            <div class="col-12 mt-3 pt-3 border-top border-secondary">
+                                <h6 class="text-light fw-semibold mb-3">
+                                    <i class="bi bi-calendar-week me-2 text-info"></i>Daily (Mon–Sat) &amp; Weekly (Sunday) Recap Schedule (WAT)
+                                </h6>
+                                <div class="row g-3">
+                                    <div class="col-12 col-md-4 d-flex align-items-center">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" role="switch" id="recapDailyEnabledSwitch" name="FormInputs[Recap:DailyEnabled]" value="true" @(Model.GetBool("Recap:DailyEnabled", true) ? "checked" : "") />
+                                            <label class="form-check-label text-light fw-semibold" for="recapDailyEnabledSwitch">
+                                                Enable Daily Recaps (Mon–Sat)
+                                            </label>
+                                            <div class="text-muted small">Sundays are reserved for the flagship Weekly Recap (no Daily Recap on Sundays).</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-6 col-md-4">
+                                        <label class="form-label text-light small fw-semibold">Daily Draft Hour (WAT, 0–23)</label>
+                                        <input type="number" min="0" max="23" class="form-control form-control-glass text-light" name="FormInputs[Recap:DailyGenerateHourWat]" value="@Model.GetVal("Recap:DailyGenerateHourWat", "18")" />
+                                        <small class="text-muted">Default: 18 (6:00 PM WAT Mon–Sat).</small>
+                                    </div>
+                                    <div class="col-6 col-md-4">
+                                        <label class="form-label text-light small fw-semibold">Daily Review Window (Hours)</label>
+                                        <input type="number" min="0" max="24" class="form-control form-control-glass text-light" name="FormInputs[Recap:DailyReviewWindowHours]" value="@Model.GetVal("Recap:DailyReviewWindowHours", "1")" />
+                                        <small class="text-muted">Default: 1h (auto-publishes 7:00 PM WAT). Set 0 for immediate publish.</small>
+                                    </div>
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label text-light small fw-semibold">Daily Recap Comics Policy</label>
+                                        @{
+                                            var dailyComicMode = Model.GetVal("Recap:DailyComicMode", "LeadOnly");
+                                        }
+                                        <select class="form-select form-control-glass text-light" name="FormInputs[Recap:DailyComicMode]">
+                                            <option value="LeadOnly" selected="@(dailyComicMode.Equals("LeadOnly", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">LeadOnly (1 hero comic for top story — Recommended)</option>
+                                            <option value="All" selected="@(dailyComicMode.Equals("All", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">All (comic for every Daily story)</option>
+                                            <option value="None" selected="@(dailyComicMode.Equals("None", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">None (manual generation only)</option>
+                                        </select>
+                                        <small class="text-muted">Weekly editions continue generating comics for all stories.</small>
+                                    </div>
+                                    <div class="col-6 col-md-4">
+                                        <label class="form-label text-light small fw-semibold">Sunday Weekly Draft Hour (WAT)</label>
+                                        <input type="number" min="0" max="23" class="form-control form-control-glass text-light" name="FormInputs[Recap:WeeklyGenerateHourWat]" value="@Model.GetVal("Recap:WeeklyGenerateHourWat", "8")" />
+                                        <small class="text-muted">Default: 8 (Sunday 8:00 AM WAT).</small>
+                                    </div>
+                                    <div class="col-6 col-md-4">
+                                        <label class="form-label text-light small fw-semibold">Weekly Review Window (Hours)</label>
+                                        <input type="number" min="0" max="72" class="form-control form-control-glass text-light" name="FormInputs[Recap:ReviewWindowHours]" value="@Model.GetVal("Recap:ReviewWindowHours", "4")" />
+                                        <small class="text-muted">Default: 4h (auto-publishes Sunday 12:00 PM WAT).</small>
+                                    </div>
                                 </div>
                             </div>
 

@@ -16,7 +16,22 @@ public partial class RecapViewModel(
     private WeeklyRecapDto? _currentRecap;
 
     [ObservableProperty]
-    public partial string Title { get; set; } = "Weekly News Recap";
+    public partial string Title { get; set; } = "News Recap";
+
+    [ObservableProperty]
+    public partial string CadenceHeaderText { get; set; } = "DAILY & WEEKLY NEWS RECAP";
+
+    [ObservableProperty]
+    public partial string PersonalitiesHeadingText { get; set; } = "Prominent Personalities";
+
+    [ObservableProperty]
+    public partial string AudioBannerTitle { get; set; } = "Audio Recap Ready";
+
+    [ObservableProperty]
+    public partial string AudioBannerSubtitle { get; set; } = "Listen to this edition's curated narration";
+
+    [ObservableProperty]
+    public partial string SelectedCadence { get; set; } = "All";
 
     [ObservableProperty]
     public partial string EditorialIntro { get; set; } = string.Empty;
@@ -48,6 +63,7 @@ public partial class RecapViewModel(
     [ObservableProperty]
     public partial bool HasPersonalities { get; set; }
 
+    public ObservableCollection<string> CadenceOptions { get; } = ["All", "Daily", "Weekly"];
     public ObservableCollection<RecapEditionSummaryDto> Editions { get; } = [];
     public ObservableCollection<string> Categories { get; } = [];
     public ObservableCollection<RecapPersonalityDto> Personalities { get; } = [];
@@ -63,16 +79,23 @@ public partial class RecapViewModel(
 
         try
         {
-            // 1. Instant offline cache render
-            var cached = await persistence.GetCachedLatestRecapAsync();
-            if (cached is not null && _currentRecap is null)
+            var cadenceFilter = SelectedCadence.Equals("All", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : SelectedCadence;
+
+            // 1. Instant offline cache render (when loading default All view)
+            if (cadenceFilter is null)
             {
-                ApplyRecap(cached);
+                var cached = await persistence.GetCachedLatestRecapAsync();
+                if (cached is not null && _currentRecap is null)
+                {
+                    ApplyRecap(cached);
+                }
             }
 
             // 2. Fresh API load
-            var latestTask = apiClient.GetLatestRecapAsync();
-            var editionsTask = apiClient.GetRecapEditionsAsync(page: 1, pageSize: 10);
+            var latestTask = apiClient.GetLatestRecapAsync(cadence: cadenceFilter);
+            var editionsTask = apiClient.GetRecapEditionsAsync(page: 1, pageSize: 16, cadence: cadenceFilter);
             await Task.WhenAll(latestTask, editionsTask);
 
             var latest = await latestTask;
@@ -87,27 +110,40 @@ public partial class RecapViewModel(
             if (latest is not null)
             {
                 ApplyRecap(latest);
-                await persistence.SaveLatestRecapAsync(latest);
+                if (cadenceFilter is null)
+                {
+                    await persistence.SaveLatestRecapAsync(latest);
+                }
             }
             else if (_currentRecap is null)
             {
                 HasError = true;
-                ErrorMessage = "No published Weekly News Recap is available yet. Pull to refresh soon.";
+                ErrorMessage = "No published News Recap is available yet for this filter. Pull to refresh soon.";
             }
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Failed to load Weekly News Recap");
+            logger.LogWarning(ex, "Failed to load News Recap");
             if (_currentRecap is null)
             {
                 HasError = true;
-                ErrorMessage = "Could not load Weekly News Recap. Check your connection and try again.";
+                ErrorMessage = "Could not load News Recap. Check your connection and try again.";
             }
         }
         finally
         {
             IsBusy = false;
         }
+    }
+
+    [RelayCommand]
+    public async Task SelectCadenceAsync(string? cadence)
+    {
+        var normalized = string.IsNullOrWhiteSpace(cadence) ? "All" : cadence;
+        if (SelectedCadence.Equals(normalized, StringComparison.OrdinalIgnoreCase)) return;
+
+        SelectedCadence = normalized;
+        await LoadAsync();
     }
 
     [RelayCommand]
@@ -182,11 +218,19 @@ public partial class RecapViewModel(
     {
         _currentRecap = recap;
         Title = recap.Title;
+        CadenceHeaderText = recap.IsDaily ? "DAILY NEWS RECAP" : "WEEKLY NEWS RECAP";
+        PersonalitiesHeadingText = recap.IsDaily ? "Key Newsmakers Today" : "Prominent Personalities This Week";
+        AudioBannerTitle = recap.IsDaily ? "Daily Audio Recap Ready" : "Weekly Audio Recap Ready";
+        AudioBannerSubtitle = recap.IsDaily
+            ? "Listen to today's curated narration"
+            : "Listen to this week's curated narration";
         EditorialIntro = recap.EditorialIntro;
         BylineText = string.IsNullOrWhiteSpace(recap.AuthorRole)
             ? $"By {recap.AuthorName}"
             : $"By {recap.AuthorName} · {recap.AuthorRole}";
-        WeekRangeText = $"{recap.WeekStartUtc.AddHours(1):MMM d} – {recap.WeekEndUtc.AddHours(1):MMM d, yyyy} ({recap.WeekKey})";
+        WeekRangeText = recap.IsDaily
+            ? $"{recap.WeekEndUtc.AddHours(1):MMM d, yyyy} ({recap.WeekKey})"
+            : $"{recap.WeekStartUtc.AddHours(1):MMM d} – {recap.WeekEndUtc.AddHours(1):MMM d, yyyy} ({recap.WeekKey})";
         AudioUrl = recap.AudioUrl;
         HasAudio = !string.IsNullOrWhiteSpace(recap.AudioUrl);
 

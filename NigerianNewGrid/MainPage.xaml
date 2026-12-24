@@ -264,7 +264,7 @@
 
                 <!-- Feed Header: Hero Spotlight + Developing Stories + Partner Shelf -->
                 <CollectionView.Header>
-                    <VerticalStackLayout Spacing="12" Margin="0,10,0,10">
+                    <VerticalStackLayout x:Name="FeedHeaderLayout" Spacing="12" Margin="0,10,0,10">
                         
                         <!-- ══════════════════════════════════════════════
                              ZONE 1: HERO SPOTLIGHT BANNER (Top Hero / Masthead)
@@ -467,14 +467,14 @@
                             </Grid>
 
                             <!-- Horizontal Scroll Carousel for Partner Shelf Stories -->
-                            <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never" HeightRequest="124">
+                            <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never" HeightRequest="156">
                                 <HorizontalStackLayout BindableLayout.ItemsSource="{Binding PartnerShelfCampaigns}"
                                                        Spacing="12"
                                                        Padding="0,4,0,8">
                                     <BindableLayout.ItemTemplate>
                                         <DataTemplate x:DataType="models:BriefingItem">
                                             <Border WidthRequest="260"
-                                                    HeightRequest="112"
+                                                    MinimumHeightRequest="136"
                                                     Padding="12"
                                                     Background="{AppThemeBinding Light={StaticResource WhiteBrush}, Dark={StaticResource Gray800Brush}}"
                                                     StrokeShape="RoundRectangle 14"
@@ -546,12 +546,12 @@
                                            FontSize="10"
                                            FontAttributes="Bold"
                                            TextColor="{StaticResource AccentBlue}" />
-                                    <Label Text="Weekly News Recap"
+                                    <Label Text="Daily &amp; Weekly News Recaps"
                                            FontFamily="LegacySerifBold"
                                            FontSize="16"
                                            FontAttributes="Bold"
                                            TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource DarkTextPrimary}}" />
-                                    <Label Text="14-day story arcs &amp; prominent personalities who shaped the week"
+                                    <Label Text="Mon–Sat daily digests &amp; Sunday weekly deep-dives"
                                            FontFamily="LegacySansBook"
                                            FontSize="12"
                                            TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource DarkTextSecondary}}" />

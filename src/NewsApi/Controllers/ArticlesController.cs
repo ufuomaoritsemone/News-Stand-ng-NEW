@@ -859,9 +859,10 @@ public class ArticlesController : ControllerBase
     public async Task<IActionResult> GetSponsoredArticles(
         [FromQuery] string? platform = null,
         [FromQuery] string? zone = null,
+        [FromQuery] bool activeOnly = false,
         CancellationToken ct = default)
     {
-        var sponsored = await _ingestionService.GetSponsoredArticlesAsync(platform, zone, ct);
+        var sponsored = await _ingestionService.GetSponsoredArticlesAsync(platform, zone, activeOnly, ct);
         return Ok(sponsored);
     }
 

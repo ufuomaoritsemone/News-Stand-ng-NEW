@@ -201,4 +201,56 @@ public class FeedSlotPlacementTests
         Assert.Equal(4, feed.Count);
         Assert.Contains(feed, i => i.Id == "sp-far");
     }
+
+    [Fact]
+    public void AllPlatform_CaseInsensitiveAndEmptyTargetPlatform_IncludedInMobileFeed()
+    {
+        var organic = GenerateOrganicStories(10);
+        var sponsored = new List<BriefingItem>
+        {
+            new() { Id = "sp-all-lower", Title = "All Lower", IsSponsored = true, TargetPlatform = "all", PlacementZone = "mainpage_infeed", TargetPosition = 1 },
+            new() { Id = "sp-mobile-lower", Title = "Mobile Lower", IsSponsored = true, TargetPlatform = "mobile", PlacementZone = "", TargetPosition = 2 },
+            new() { Id = "sp-web-only", Title = "Web Only", IsSponsored = true, TargetPlatform = "Web", PlacementZone = "MainPage_InFeed", TargetPosition = 3 }
+        };
+
+        var feed = FeedSlotPlacementHelper.ArrangeFeed(organic, sponsored, includeAdMobPlaceholders: false);
+
+        Assert.Equal("sp-all-lower", feed[0].Id);
+        Assert.Equal("sp-mobile-lower", feed[1].Id);
+        Assert.DoesNotContain(feed, i => i.Id == "sp-web-only");
+    }
+
+    [Fact]
+    public void ExpiredSponsoredCampaign_IsExcludedFromFeed()
+    {
+        var organic = GenerateOrganicStories(10);
+        var sponsored = new List<BriefingItem>
+        {
+            new()
+            {
+                Id = "sp-expired",
+                Title = "Expired Campaign",
+                IsSponsored = true,
+                TargetPlatform = "All",
+                PlacementZone = "MainPage_InFeed",
+                TargetPosition = 1,
+                CampaignExpiresAt = DateTime.UtcNow.AddMinutes(-5)
+            },
+            new()
+            {
+                Id = "sp-active",
+                Title = "Active Campaign",
+                IsSponsored = true,
+                TargetPlatform = "All",
+                PlacementZone = "MainPage_InFeed",
+                TargetPosition = 2,
+                CampaignExpiresAt = DateTime.UtcNow.AddDays(7)
+            }
+        };
+
+        var feed = FeedSlotPlacementHelper.ArrangeFeed(organic, sponsored, includeAdMobPlaceholders: false);
+
+        Assert.DoesNotContain(feed, i => i.Id == "sp-expired");
+        Assert.Equal("sp-active", feed[1].Id);
+    }
 }

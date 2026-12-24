@@ -53,15 +53,26 @@ public class ArticleInteractionService : IArticleInteractionService
                     _apiClient.TrackArticleClickAsync(item.Id).SafeFireAndForget(_logger, "TrackArticleClick");
                 }
 
-                var targetUrl = !string.IsNullOrWhiteSpace(item.SponsorUrl) ? item.SponsorUrl.Trim() : item.Url?.Trim();
-                if (string.IsNullOrWhiteSpace(targetUrl) || !Uri.TryCreate(targetUrl, UriKind.Absolute, out _)) return;
+                var rawTargetUrl = !string.IsNullOrWhiteSpace(item.SponsorUrl) ? item.SponsorUrl.Trim() : item.Url?.Trim();
+                var validTargetUrl = !string.IsNullOrWhiteSpace(rawTargetUrl) && Uri.TryCreate(rawTargetUrl, UriKind.Absolute, out _)
+                    ? rawTargetUrl
+                    : string.Empty;
+
+                // Permit opening native sponsored PR stories with Content/Summary/Id even without an external landing URL
+                if (string.IsNullOrEmpty(validTargetUrl) &&
+                    string.IsNullOrWhiteSpace(item.Content) &&
+                    string.IsNullOrWhiteSpace(item.Summary) &&
+                    string.IsNullOrWhiteSpace(item.Id))
+                {
+                    return;
+                }
 
                 var navParams = Models.ArticleNavigationParams.FromBriefingItem(
                     item,
                     isSponsored: true,
                     sponsorName: item.SponsorName) with
                 {
-                    Url = targetUrl
+                    Url = validTargetUrl
                 };
 
                 var sponsoredPage = new ArticleWebPage(navParams);

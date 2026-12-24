@@ -97,7 +97,8 @@ public class SearchConsoleTests
         Assert.True(diag.IndexationRate >= 90.0);
         Assert.NotEmpty(diag.IndexationBreakdown);
         Assert.NotEmpty(diag.Sitemaps);
-        Assert.Equal(6, diag.Sitemaps.Count);
+        Assert.Equal(7, diag.Sitemaps.Count);
+        Assert.Contains(diag.Sitemaps, s => s.Loc == "https://newsstand.ng/sitemap-recaps.xml");
         Assert.Equal("newsstand.ng", diag.IndexNow.Host);
         Assert.Equal("test-key-12345", diag.IndexNow.Key);
     }
@@ -231,6 +232,62 @@ public class SearchConsoleTests
         var sitemapsResult = await controller.GetSitemapsStatus();
         var okSitemaps = Assert.IsType<OkObjectResult>(sitemapsResult);
         var sitemaps = Assert.IsType<List<SitemapDiagnosticDto>>(okSitemaps.Value);
-        Assert.Equal(6, sitemaps.Count);
+        Assert.Equal(7, sitemaps.Count);
+        Assert.Contains(sitemaps, s => s.Loc == "https://newsstand.ng/sitemap-recaps.xml");
+    }
+
+    [Fact]
+    public async Task InspectUrlAsync_RecapHubEditionAndStory_ReturnsPassWithOriginalSchema()
+    {
+        var db = CreateInMemoryDb(Guid.NewGuid().ToString());
+        var recap = new WeeklyRecap
+        {
+            Id = "recap-1",
+            WeekKey = "2026-W50",
+            Slug = "nigeria-news-recap-dec-7-13-2026",
+            Title = "Nigeria Weekly News Recap: Dec 7-13, 2026",
+            Status = RecapStatus.Published,
+            PublishedAtUtc = DateTime.UtcNow.AddHours(-4),
+            UpdatedAtUtc = DateTime.UtcNow.AddHours(-2),
+            Items =
+            [
+                new WeeklyRecapItem
+                {
+                    Id = "item-1",
+                    WeeklyRecapId = "recap-1",
+                    Category = "Business",
+                    Rank = 1,
+                    Headline = "Why the CBN Held Rates Steady Amid Naira Shifts",
+                    Slug = "why-the-cbn-held-rates-steady-amid-naira-shifts",
+                    RecapSummary = "Original analysis of the Monetary Policy Committee decision.",
+                    StoryBody = "Full original narrative analyzing the Central Bank's hold decision and inflation outlook.",
+                    NarrativeEngine = RecapNarrativeEngine.GeminiGrounded,
+                    ComicImageUrl = "/api/v1/recap/comics/cbn-cartoon.webp",
+                    ComicStatus = RecapComicStatus.Ready,
+                    PublishedAtUtc = DateTime.UtcNow.AddHours(-4)
+                }
+            ]
+        };
+        db.WeeklyRecaps.Add(recap);
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db);
+
+        var hub = await service.InspectUrlAsync("/recap");
+        Assert.Equal("PASS", hub.Verdict);
+        Assert.True(hub.IsIndexed);
+        Assert.Contains("CollectionPage", hub.RichResults);
+
+        var edition = await service.InspectUrlAsync("/recap/nigeria-news-recap-dec-7-13-2026");
+        Assert.Equal("PASS", edition.Verdict);
+        Assert.True(edition.IsIndexed);
+        Assert.Contains("ItemList", edition.RichResults);
+
+        var story = await service.InspectUrlAsync("/recap/nigeria-news-recap-dec-7-13-2026/why-the-cbn-held-rates-steady-amid-naira-shifts");
+        Assert.Equal("PASS", story.Verdict);
+        Assert.True(story.IsIndexed);
+        Assert.Contains("AnalysisNewsArticle", story.RichResults);
+        Assert.Contains("ImageObject", story.RichResults);
+        Assert.Contains("SpeakableSpecification", story.RichResults);
     }
 }

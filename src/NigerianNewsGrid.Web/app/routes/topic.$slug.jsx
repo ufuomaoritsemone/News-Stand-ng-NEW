@@ -216,24 +216,29 @@ export default function TopicHubPage() {
         {recapBacklinks.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
             <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--accent-primary, #e11d48)' }}>
-              Featured in Weekly Recap:
+              Original Weekly Recap Coverage:
             </span>
-            {recapBacklinks.map((r) => (
-              <Link
-                key={r.slug}
-                to={`/recap/${r.slug}`}
-                style={{
-                  fontSize: '0.82rem',
-                  padding: '0.25rem 0.65rem',
-                  borderRadius: '999px',
-                  border: '1px solid var(--border-color, rgba(255,255,255,0.16))',
-                  textDecoration: 'none',
-                  color: 'inherit',
-                }}
-              >
-                {r.title}
-              </Link>
-            ))}
+            {recapBacklinks.map((r) => {
+              const targetHref = r.storySlug ? `/recap/${r.slug}/${r.storySlug}` : `/recap/${r.slug}`;
+              return (
+                <Link
+                  key={`${r.slug}-${r.storySlug || 'edition'}`}
+                  to={targetHref}
+                  style={{
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    padding: '0.3rem 0.75rem',
+                    borderRadius: '999px',
+                    border: '1px solid rgba(225, 29, 72, 0.35)',
+                    background: 'rgba(225, 29, 72, 0.06)',
+                    textDecoration: 'none',
+                    color: 'inherit',
+                  }}
+                >
+                  {r.storyHeadline || r.title} →
+                </Link>
+              );
+            })}
           </div>
         )}
 

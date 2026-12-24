@@ -546,11 +546,11 @@
                         </Border.GestureRecognizers>
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                             <VerticalStackLayout Grid.Column="0" Spacing="2">
-                                <Label Text="WEEKLY NEWS RECAP"
+                                <Label Text="DAILY &amp; WEEKLY RECAPS"
                                        FontSize="10"
                                        FontAttributes="Bold"
                                        TextColor="{StaticResource AccentBlue}" />
-                                <Label Text="Catch up on this week's top story arcs &amp; personalities"
+                                <Label Text="Today's digest (Mon–Sat) &amp; Sunday's weekly deep-dive"
                                        FontFamily="LegacySansBook"
                                        FontSize="13"
                                        FontAttributes="Bold"

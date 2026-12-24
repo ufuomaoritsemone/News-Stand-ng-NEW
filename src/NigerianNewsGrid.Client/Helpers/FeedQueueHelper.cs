@@ -31,26 +31,46 @@ public static class FeedQueueHelper
         bool includeAdMobPlaceholders = true,
         int maxCapacity = DefaultMaxFeedCapacity,
         IReadOnlyList<int>? adMobBenchmarkSlots = null,
-        int minSeparation = FeedSlotPlacementHelper.DefaultMinOrganicSeparation)
+        int minSeparation = FeedSlotPlacementHelper.DefaultMinOrganicSeparation,
+        IReadOnlyList<BriefingItem>? activeSponsoredStories = null)
     {
         ArgumentNullException.ThrowIfNull(currentFeed);
         ArgumentNullException.ThrowIfNull(incomingStories);
 
         adMobBenchmarkSlots ??= DefaultAdMobSlots;
 
-        // 1. Separate Sponsored Stories (Existing + Incoming) — Sponsored feeds hold their fixed positions
+        // 1. Separate Sponsored Stories — when an authoritative server sponsor list is provided,
+        // use it to replace stale/paused/expired campaigns; otherwise retain active sponsors across refreshes.
+        var now = DateTime.UtcNow;
         var sponsoredMap = new Dictionary<string, BriefingItem>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var story in currentFeed.Where(s => s.IsSponsored && !s.IsAdMobPlaceholder))
+        if (activeSponsoredStories != null)
         {
-            if (!string.IsNullOrWhiteSpace(story.Id))
-                sponsoredMap[story.Id] = story;
+            foreach (var story in activeSponsoredStories.Where(s =>
+                s.IsSponsored && !s.IsAdMobPlaceholder &&
+                (s.CampaignExpiresAt == null || s.CampaignExpiresAt > now)))
+            {
+                if (!string.IsNullOrWhiteSpace(story.Id))
+                    sponsoredMap[story.Id] = story;
+            }
         }
-
-        foreach (var story in incomingStories.Where(s => s.IsSponsored && !s.IsAdMobPlaceholder))
+        else
         {
-            if (!string.IsNullOrWhiteSpace(story.Id))
-                sponsoredMap[story.Id] = story;
+            foreach (var story in currentFeed.Where(s =>
+                s.IsSponsored && !s.IsAdMobPlaceholder &&
+                (s.CampaignExpiresAt == null || s.CampaignExpiresAt > now)))
+            {
+                if (!string.IsNullOrWhiteSpace(story.Id))
+                    sponsoredMap[story.Id] = story;
+            }
+
+            foreach (var story in incomingStories.Where(s =>
+                s.IsSponsored && !s.IsAdMobPlaceholder &&
+                (s.CampaignExpiresAt == null || s.CampaignExpiresAt > now)))
+            {
+                if (!string.IsNullOrWhiteSpace(story.Id))
+                    sponsoredMap[story.Id] = story;
+            }
         }
 
         var sponsoredStories = sponsoredMap.Values.ToList();

@@ -5,7 +5,7 @@
              xmlns:viewmodels="clr-namespace:NigerianNewGrid.ViewModels"
              x:Class="NigerianNewGrid.RecapPage"
              x:DataType="viewmodels:RecapViewModel"
-             Title="Weekly News Recap"
+             Title="News Recaps"
              Background="{StaticResource SecondaryLightBrush}"
              SafeAreaEdges="Container">
 
@@ -20,7 +20,7 @@
                     FontSize="20"
                     Padding="8,4" />
             <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
-                <Label Text="WEEKLY NEWS RECAP"
+                <Label Text="{Binding CadenceHeaderText}"
                        FontSize="10"
                        FontAttributes="Bold"
                        TextColor="{StaticResource AccentBlue}" />
@@ -41,6 +41,29 @@
         <RefreshView Grid.Row="1" Command="{Binding LoadCommand}" IsRefreshing="{Binding IsBusy}">
             <ScrollView>
                 <VerticalStackLayout Padding="16,0,16,28" Spacing="14">
+
+                    <!-- Cadence Filter Chips (All / Daily / Weekly) -->
+                    <HorizontalStackLayout BindableLayout.ItemsSource="{Binding CadenceOptions}" Spacing="8">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <Border Padding="14,6"
+                                        StrokeShape="RoundRectangle 18"
+                                        StrokeThickness="1"
+                                        Stroke="{StaticResource AccentBlue}"
+                                        Background="{AppThemeBinding Light={StaticResource WhiteBrush}, Dark={StaticResource Gray800Brush}}">
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type viewmodels:RecapViewModel}}, Path=SelectCadenceCommand}"
+                                            CommandParameter="{Binding .}" />
+                                    </Border.GestureRecognizers>
+                                    <Label Text="{Binding .}"
+                                           FontSize="12"
+                                           FontAttributes="Bold"
+                                           TextColor="{StaticResource AccentBlue}" />
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </HorizontalStackLayout>
 
                     <!-- Error State -->
                     <Border IsVisible="{Binding HasError}"
@@ -83,11 +106,11 @@
                             BackgroundColor="{StaticResource AccentBlue}">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                             <VerticalStackLayout Grid.Column="0">
-                                <Label Text="Weekly Audio Recap Ready"
+                                <Label Text="{Binding AudioBannerTitle}"
                                        FontSize="13"
                                        FontAttributes="Bold"
                                        TextColor="White" />
-                                <Label Text="Listen to this week's curated narration"
+                                <Label Text="{Binding AudioBannerSubtitle}"
                                        FontSize="11"
                                        TextColor="#E0F2FE" />
                             </VerticalStackLayout>
@@ -117,7 +140,7 @@
                                                 Command="{Binding Source={RelativeSource AncestorType={x:Type viewmodels:RecapViewModel}}, Path=SelectEditionCommand}"
                                                 CommandParameter="{Binding .}" />
                                         </Border.GestureRecognizers>
-                                        <Label Text="{Binding WeekKey}"
+                                        <Label Text="{Binding ChipLabel}"
                                                FontSize="12"
                                                FontAttributes="Bold"
                                                TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource DarkTextPrimary}}" />
@@ -129,7 +152,7 @@
 
                     <!-- Prominent Personalities Carousel -->
                     <VerticalStackLayout IsVisible="{Binding HasPersonalities}" Spacing="8">
-                        <Label Text="Prominent Personalities This Week"
+                        <Label Text="{Binding PersonalitiesHeadingText}"
                                FontFamily="LegacySerifBold"
                                FontSize="16"
                                FontAttributes="Bold"

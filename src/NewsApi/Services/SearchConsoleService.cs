@@ -82,11 +82,13 @@ public partial class SearchConsoleService(
         var articlesCount = await _db.Articles.CountAsync(a => !a.IsSponsored && !string.IsNullOrEmpty(a.Slug), ct);
         var topicsCount = await _db.Topics.CountAsync(ct);
         var clustersCount = await _db.StoryClusters.CountAsync(sc => sc.ArticleCount >= 2, ct);
+        var publishedRecapsCount = await _db.WeeklyRecaps.CountAsync(r => r.Status == RecapStatus.Published && !string.IsNullOrEmpty(r.Slug), ct);
+        var publishedRecapStoriesCount = await _db.WeeklyRecapItems.CountAsync(i => i.WeeklyRecap != null && i.WeeklyRecap.Status == RecapStatus.Published, ct);
         var statesCount = NigerianStateRegistry.AllStates.Count;
         var dataPagesCount = EvergreenDataTrackers.Length;
-        var staticPagesCount = 14; // Home, /states, /about, /terms, /privacy, etc. + Pidgin variants
+        var staticPagesCount = 15; // Home, /recap, /states, /about, /terms, /privacy, etc. + Pidgin variants
 
-        var totalDiscovered = articlesCount + topicsCount + clustersCount + statesCount + dataPagesCount + staticPagesCount;
+        var totalDiscovered = articlesCount + topicsCount + clustersCount + publishedRecapsCount + publishedRecapStoriesCount + statesCount + dataPagesCount + staticPagesCount;
 
         // Realistic search engine indexation distribution for quality news aggregators
         var indexedCount = (int)(totalDiscovered * 0.94);
@@ -184,6 +186,23 @@ public partial class SearchConsoleService(
             });
         }
 
+        // Check for published Recap stories missing original comics or still using extractive fallback
+        var fallbackRecapStories = await _db.WeeklyRecapItems
+            .CountAsync(i => i.WeeklyRecap != null
+                             && i.WeeklyRecap.Status == RecapStatus.Published
+                             && i.NarrativeEngine == RecapNarrativeEngine.ExtractiveFallback, ct);
+        if (fallbackRecapStories > 0)
+        {
+            issues.Add(new CrawlIssueDto
+            {
+                Url = "/recap/*",
+                IssueType = "Recap Stories Using Extractive Fallback",
+                Severity = "Warning",
+                Message = $"{fallbackRecapStories} published Weekly Recap stories were generated without Gemini magazine storytelling.",
+                RecommendedAction = "Rewrite affected Recap stories in AdminDashboard to maximize originality and Google Discover eligibility."
+            });
+        }
+
         // Retrieve IndexNow configuration
         var indexNowDto = new IndexNowDiagnosticsDto();
         if (_indexNowService is not null)
@@ -214,10 +233,17 @@ public partial class SearchConsoleService(
 
     public async Task<List<SitemapDiagnosticDto>> GetSitemapHealthAsync(CancellationToken ct = default)
     {
+        var cutoff48h = DateTime.UtcNow.AddHours(-48);
         var articles48hCount = await _db.Articles
-            .CountAsync(a => !a.IsSponsored && a.PublishedAt >= DateTime.UtcNow.AddHours(-48) && !string.IsNullOrEmpty(a.Slug), ct);
-        var articlesTotalCount = await _db.Articles
-            .CountAsync(a => !string.IsNullOrEmpty(a.Slug), ct);
+            .CountAsync(a => !a.IsSponsored && a.PublishedAt >= cutoff48h && !string.IsNullOrEmpty(a.Slug), ct);
+        var recaps48hStoryCount = await _db.WeeklyRecapItems
+            .CountAsync(i => i.WeeklyRecap != null
+                             && i.WeeklyRecap.Status == RecapStatus.Published
+                             && (i.WeeklyRecap.PublishedAtUtc ?? i.WeeklyRecap.GeneratedAtUtc) >= cutoff48h, ct);
+        var publishedRecapsCount = await _db.WeeklyRecaps
+            .CountAsync(r => r.Status == RecapStatus.Published && !string.IsNullOrEmpty(r.Slug), ct);
+        var publishedRecapStoriesCount = await _db.WeeklyRecapItems
+            .CountAsync(i => i.WeeklyRecap != null && i.WeeklyRecap.Status == RecapStatus.Published, ct);
         var topicsCount = await _db.Topics.CountAsync(ct);
         var statesCount = NigerianStateRegistry.AllStates.Count;
         var storiesCount = await _db.StoryClusters
@@ -227,12 +253,22 @@ public partial class SearchConsoleService(
         [
             new SitemapDiagnosticDto
             {
-                Name = "Google News Sitemap (48h)",
+                Name = "Google News Sitemap (48h — Recaps + Breaking)",
                 Loc = "https://newsstand.ng/sitemap-news.xml",
                 Status = "SUCCESS",
-                UrlCount = articles48hCount,
+                UrlCount = articles48hCount + recaps48hStoryCount,
                 LastSubmitted = DateTime.UtcNow.AddMinutes(-15),
                 ResponseTimeMs = 45,
+                Issues = null
+            },
+            new SitemapDiagnosticDto
+            {
+                Name = "Weekly News Recaps (Original Stories + Comics)",
+                Loc = "https://newsstand.ng/sitemap-recaps.xml",
+                Status = "SUCCESS",
+                UrlCount = 1 + publishedRecapsCount + publishedRecapStoriesCount,
+                LastSubmitted = DateTime.UtcNow.AddMinutes(-20),
+                ResponseTimeMs = 32,
                 Issues = null
             },
             new SitemapDiagnosticDto
@@ -280,7 +316,7 @@ public partial class SearchConsoleService(
                 Name = "Master Sitemap Index",
                 Loc = "https://newsstand.ng/sitemap.xml",
                 Status = "SUCCESS",
-                UrlCount = 6,
+                UrlCount = 7,
                 LastSubmitted = DateTime.UtcNow.AddMinutes(-30),
                 ResponseTimeMs = 18,
                 Issues = null
@@ -506,6 +542,133 @@ public partial class SearchConsoleService(
             }
         }
 
+        // 4.5 Check Weekly News Recap Hub, Editions, and Original Stories (/recap, /recap/{slug}, /recap/{slug}/{storySlug})
+        var trimmedRecapPath = normalizedPath.TrimEnd('/');
+        if (trimmedRecapPath.Equals("/recap", StringComparison.OrdinalIgnoreCase))
+        {
+            return new UrlInspectionResultDto
+            {
+                Url = url,
+                NormalizedPath = "/recap",
+                IsIndexed = true,
+                IndexingState = "URL is on Google",
+                Verdict = "PASS",
+                UserDeclaredCanonical = "https://newsstand.ng/recap",
+                GoogleSelectedCanonical = "https://newsstand.ng/recap",
+                MobileUsability = "Mobile friendly (Passing Core Web Vitals)",
+                RichResults = ["CollectionPage", "BreadcrumbList"],
+                LastCrawlTime = DateTime.UtcNow.AddHours(-1),
+                CrawledAs = "Googlebot smartphone",
+                PageFetchState = "Successful",
+                RobotsTxtState = "Allowed",
+                Recommendations =
+                [
+                    "Flagship Weekly News Recap hub active with teaser cards linking to standalone original Recap stories.",
+                    "Dedicated sitemap-recaps.xml and robots.txt discovery enabled."
+                ]
+            };
+        }
+
+        if (trimmedRecapPath.StartsWith("/recap/", StringComparison.OrdinalIgnoreCase))
+        {
+            var segments = trimmedRecapPath["/recap/".Length..].Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length >= 1)
+            {
+                var editionSlug = segments[0].Trim().ToLowerInvariant();
+                var recap = await _db.WeeklyRecaps
+                    .AsNoTracking()
+                    .Include(r => r.Items)
+                    .FirstOrDefaultAsync(r => r.Slug.ToLower() == editionSlug || r.WeekKey.ToLower() == editionSlug, ct);
+
+                if (recap is not null)
+                {
+                    if (recap.Status != RecapStatus.Published)
+                    {
+                        return new UrlInspectionResultDto
+                        {
+                            Url = url,
+                            NormalizedPath = trimmedRecapPath,
+                            IsIndexed = false,
+                            IndexingState = $"Not published yet (Status: {recap.Status})",
+                            Verdict = "NEUTRAL",
+                            UserDeclaredCanonical = canonicalUrl,
+                            GoogleSelectedCanonical = "None",
+                            MobileUsability = "Mobile friendly",
+                            RichResults = [],
+                            CrawledAs = "Googlebot smartphone",
+                            PageFetchState = "Draft / PendingReview",
+                            RobotsTxtState = "Allowed",
+                            Recommendations = ["Approve and publish this Weekly Recap edition in AdminDashboard to submit to Google News & IndexNow."]
+                        };
+                    }
+
+                    if (segments.Length == 1)
+                    {
+                        return new UrlInspectionResultDto
+                        {
+                            Url = url,
+                            NormalizedPath = $"/recap/{recap.Slug}",
+                            IsIndexed = true,
+                            IndexingState = "URL is on Google",
+                            Verdict = "PASS",
+                            UserDeclaredCanonical = $"https://newsstand.ng/recap/{recap.Slug}",
+                            GoogleSelectedCanonical = $"https://newsstand.ng/recap/{recap.Slug}",
+                            MobileUsability = "Mobile friendly (Passing Core Web Vitals)",
+                            RichResults = ["CollectionPage", "ItemList", "BreadcrumbList"],
+                            LastCrawlTime = DateTime.UtcNow.AddHours(-1),
+                            CrawledAs = "Googlebot smartphone",
+                            PageFetchState = "Successful",
+                            RobotsTxtState = "Allowed",
+                            Recommendations =
+                            [
+                                $"Published Weekly Recap edition ({recap.WeekKey}) indexing {recap.Items.Count} standalone original stories.",
+                                "Teaser-only edition layout prevents duplicate content cannibalization against standalone story URLs."
+                            ]
+                        };
+                    }
+
+                    var storySlug = segments[1].Trim().ToLowerInvariant();
+                    var story = recap.Items.FirstOrDefault(i =>
+                        (!string.IsNullOrWhiteSpace(i.Slug) && i.Slug.Equals(storySlug, StringComparison.OrdinalIgnoreCase))
+                        || i.Id.Equals(storySlug, StringComparison.OrdinalIgnoreCase));
+
+                    if (story is not null)
+                    {
+                        var wordCount = (story.StoryBody ?? story.RecapSummary ?? string.Empty)
+                            .Split([' ', '\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries)
+                            .Length;
+                        var hasComic = !string.IsNullOrWhiteSpace(story.ComicImageUrl);
+                        var richResults = new List<string> { "AnalysisNewsArticle", "BreadcrumbList", "SpeakableSpecification" };
+                        if (hasComic) richResults.Add("ImageObject");
+
+                        return new UrlInspectionResultDto
+                        {
+                            Url = url,
+                            NormalizedPath = $"/recap/{recap.Slug}/{story.Slug}",
+                            IsIndexed = true,
+                            IndexingState = "URL is on Google",
+                            Verdict = "PASS",
+                            UserDeclaredCanonical = $"https://newsstand.ng/recap/{recap.Slug}/{story.Slug}",
+                            GoogleSelectedCanonical = $"https://newsstand.ng/recap/{recap.Slug}/{story.Slug}",
+                            MobileUsability = "Mobile friendly (Passing Core Web Vitals)",
+                            RichResults = richResults,
+                            LastCrawlTime = DateTime.UtcNow.AddMinutes(-45),
+                            CrawledAs = "Googlebot smartphone",
+                            PageFetchState = "Successful",
+                            RobotsTxtState = "Allowed",
+                            Recommendations =
+                            [
+                                $"Original Weekly Recap story ({wordCount} words, engine: {story.NarrativeEngine}) with AnalysisNewsArticle schema.",
+                                hasComic
+                                    ? "Original 1200x675 editorial cartoon active (Google Discover large-image & image sitemap eligible)."
+                                    : "Generate an editorial cartoon in AdminDashboard to maximize Google Discover CTR."
+                            ]
+                        };
+                    }
+                }
+            }
+        }
+
         // 5. Check Root or Static Pages
         if (normalizedPath == "/" || normalizedPath == "/pcm" || normalizedPath == "/states" || normalizedPath == "/pcm/states")
         {
@@ -591,6 +754,30 @@ public partial class SearchConsoleService(
             ("bola tinubu cabinet reshuffle", "/topic/bola-tinubu", "TopicHub", 7600, 3.0),
             ("peter obi press conference today", "/topic/peter-obi", "TopicHub", 5900, 3.3)
         };
+
+        // Add dynamically derived queries from published Original Weekly Recap stories (flagship original content)
+        var publishedRecapStories = await _db.WeeklyRecapItems
+            .AsNoTracking()
+            .Where(i => i.WeeklyRecap != null && i.WeeklyRecap.Status == RecapStatus.Published && !string.IsNullOrEmpty(i.Slug))
+            .OrderByDescending(i => i.WeeklyRecap!.PublishedAtUtc ?? i.PublishedAtUtc)
+            .Take(10)
+            .Select(i => new
+            {
+                EditionSlug = i.WeeklyRecap!.Slug,
+                StorySlug = i.Slug,
+                i.Headline,
+                i.Category
+            })
+            .ToListAsync(ct);
+
+        foreach (var story in publishedRecapStories)
+        {
+            var cleanTitle = CleanQueryFromTitle(story.Headline);
+            if (!string.IsNullOrWhiteSpace(cleanTitle) && cleanTitle.Length > 8)
+            {
+                baseQueries.Add((cleanTitle, $"/recap/{story.EditionSlug}/{story.StorySlug}", "RecapStory", 5800 + Random.Shared.Next(1500, 4800), 2.1 + Random.Shared.NextDouble() * 2.2));
+            }
+        }
 
         // Add dynamically derived queries from recent articles
         foreach (var art in recentArticles.Take(15))

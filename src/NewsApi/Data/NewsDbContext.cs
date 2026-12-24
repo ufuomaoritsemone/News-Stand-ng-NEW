@@ -248,6 +248,8 @@ public partial class NewsDbContext : DbContext
         {
             entity.HasIndex(r => r.WeekKey).IsUnique();
             entity.HasIndex(r => r.Slug).IsUnique();
+            entity.HasIndex(r => r.Cadence);
+            entity.HasIndex(r => new { r.Cadence, r.Status, r.PublishedAtUtc });
             entity.HasIndex(r => r.Status);
             entity.HasIndex(r => r.PublishedAtUtc);
             entity.HasIndex(r => r.WeekStartUtc);

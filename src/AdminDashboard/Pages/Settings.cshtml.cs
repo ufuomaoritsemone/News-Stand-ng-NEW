@@ -65,6 +65,7 @@ public class SettingsModel : PageModel
             [
                 "AiEnrichment:GeminiEnabled",
                 "Recap:ComicAutoGenerate",
+                "Recap:DailyEnabled",
                 "LlmEntityExtraction:Enabled",
                 "IndexNow:Enabled",
                 "Feedback:Smtp:EnableSsl"

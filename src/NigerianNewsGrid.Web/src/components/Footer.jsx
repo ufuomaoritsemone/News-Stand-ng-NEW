@@ -41,20 +41,36 @@ export default function Footer({ onSelectCategory }) {
 
           <div>
             <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: 12 }}>
-              EDITORIAL BEATS
+              ORIGINALS &amp; BEATS
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+              <a
+                href="/recap"
+                style={{ color: 'var(--accent-primary, #e11d48)', textDecoration: 'none', fontWeight: 700 }}
+              >
+                Weekly News Recap (Original)
+              </a>
               {['Politics', 'Business', 'Technology', 'Sports', 'Entertainment', 'Opinion'].map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => onSelectCategory(cat)}
-                  style={{ textAlign: 'left', color: 'inherit', transition: 'color 0.15s', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
-                  onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--emerald-bright)')}
-                  onMouseLeave={(e) => (e.currentTarget.style.color = 'inherit')}
-                >
-                  {cat}
-                </button>
+                onSelectCategory ? (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => onSelectCategory(cat)}
+                    style={{ textAlign: 'left', color: 'inherit', transition: 'color 0.15s', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
+                    onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--emerald-bright)')}
+                    onMouseLeave={(e) => (e.currentTarget.style.color = 'inherit')}
+                  >
+                    {cat}
+                  </button>
+                ) : (
+                  <a
+                    key={cat}
+                    href={`/category/${cat.toLowerCase()}`}
+                    style={{ color: 'inherit', textDecoration: 'none' }}
+                  >
+                    {cat}
+                  </a>
+                )
               ))}
             </div>
           </div>

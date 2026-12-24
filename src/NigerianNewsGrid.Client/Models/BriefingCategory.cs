@@ -32,6 +32,7 @@ public sealed record BriefingItem
     public bool IsSponsored { get; init; } = false;
     public string? SponsorName { get; init; }
     public string? SponsorUrl { get; init; }
+    public DateTime? CampaignExpiresAt { get; init; }
     public bool IsPinned { get; init; } = false;
     public int? TargetPosition { get; init; }
     public int PriorityWeight { get; init; } = 1;
@@ -39,6 +40,12 @@ public sealed record BriefingItem
     public string TargetPlatform { get; init; } = "All";
     public bool IsAdMobPlaceholder { get; init; } = false;
     public bool IsSpecialPlacement => TargetPosition is >= 1 and <= 3;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsActiveSponsor =>
+        IsSponsored &&
+        !IsAdMobPlaceholder &&
+        (CampaignExpiresAt == null || CampaignExpiresAt > DateTime.UtcNow);
 
     // AI Summary & Executive Briefing Fields for Mobile
     private bool _hasAiSummary;

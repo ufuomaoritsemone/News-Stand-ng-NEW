@@ -707,12 +707,13 @@ export const api = {
   },
 
   /**
-   * Fetch the latest published Weekly News Recap edition.
+   * Fetch the latest published Daily or Weekly News Recap edition.
    */
-  async getLatestRecap({ category = '' } = {}) {
+  async getLatestRecap({ category = '', cadence = '' } = {}) {
     const base = getApiBaseUrl();
     const params = new URLSearchParams();
     if (category && category !== 'All') params.append('category', category);
+    if (cadence && cadence !== 'All') params.append('cadence', cadence);
     const qs = params.toString() ? `?${params.toString()}` : '';
     return fetchJson(`${base}/recap/latest${qs}`).catch(() => null);
   },
@@ -741,11 +742,13 @@ export const api = {
   },
 
   /**
-   * Fetch paginated archive of published Weekly News Recap editions.
+   * Fetch paginated archive of published Daily and/or Weekly News Recap editions.
    */
-  async getRecapEditions({ page = 1, pageSize = 12 } = {}) {
+  async getRecapEditions({ page = 1, pageSize = 12, cadence = '' } = {}) {
     const base = getApiBaseUrl();
-    return fetchJson(`${base}/recap/editions?page=${page}&pageSize=${pageSize}`).catch(() => ({
+    const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (cadence && cadence !== 'All') params.append('cadence', cadence);
+    return fetchJson(`${base}/recap/editions?${params.toString()}`).catch(() => ({
       editions: [],
       page: 1,
       pageSize,
@@ -763,13 +766,14 @@ export const api = {
   },
 
   /**
-   * Fetch published recaps referencing a story cluster or topic slug (for bidirectional internal links).
+   * Fetch published recaps referencing an article, story cluster, or topic slug (for bidirectional internal links).
    */
-  async getRecapBacklinks({ storyClusterSlug = '', topicSlug = '' } = {}) {
+  async getRecapBacklinks({ storyClusterSlug = '', topicSlug = '', articleSlug = '' } = {}) {
     const base = getApiBaseUrl();
     const params = new URLSearchParams();
     if (storyClusterSlug) params.append('storyClusterSlug', storyClusterSlug);
     if (topicSlug) params.append('topicSlug', topicSlug);
+    if (articleSlug) params.append('articleSlug', articleSlug);
     if (!params.toString()) return [];
     return fetchJson(`${base}/recap/backlinks?${params.toString()}`).catch(() => []);
   },

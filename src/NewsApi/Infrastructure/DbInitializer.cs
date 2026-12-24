@@ -591,6 +591,7 @@ public class DbInitializer(
 
                     CREATE TABLE IF NOT EXISTS "WeeklyRecaps" (
                         "Id" character varying(64) NOT NULL,
+                        "Cadence" character varying(20) NOT NULL DEFAULT 'Weekly',
                         "WeekKey" character varying(20) NOT NULL,
                         "Slug" character varying(160) NOT NULL,
                         "Title" character varying(200) NOT NULL,
@@ -1020,6 +1021,7 @@ public class DbInitializer(
 
                     CREATE TABLE IF NOT EXISTS "WeeklyRecaps" (
                         "Id" TEXT NOT NULL CONSTRAINT "PK_WeeklyRecaps" PRIMARY KEY,
+                        "Cadence" TEXT NOT NULL DEFAULT 'Weekly',
                         "WeekKey" TEXT NOT NULL,
                         "Slug" TEXT NOT NULL,
                         "Title" TEXT NOT NULL,
@@ -1160,6 +1162,7 @@ public class DbInitializer(
             ("Articles",           "PlacementZone",     "TEXT NOT NULL DEFAULT 'MainPage_InFeed'"),
             ("Articles",           "TargetPlatform",    "TEXT NOT NULL DEFAULT 'All'"),
             ("ArticleEnrichments", "FullSummaryJson",   "TEXT NULL"),
+            ("WeeklyRecaps",       "Cadence",           isPostgres ? "character varying(20) NOT NULL DEFAULT 'Weekly'" : "TEXT NOT NULL DEFAULT 'Weekly'"),
             ("WeeklyRecapItems",   "Slug",              "TEXT NOT NULL DEFAULT ''"),
             ("WeeklyRecapItems",   "StoryBody",         "TEXT NOT NULL DEFAULT ''"),
             ("WeeklyRecapItems",   "KeywordsJson",      "TEXT NOT NULL DEFAULT '[]'"),
@@ -1177,6 +1180,19 @@ public class DbInitializer(
                 continue;
             }
             await AddColumnIfMissingAsync(table, col, def, ct);
+        }
+
+        // Ensure indexes on backfilled columns exist safely after requiredColumns have been applied
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE INDEX IF NOT EXISTS "IX_WeeklyRecaps_Cadence" ON "WeeklyRecaps" ("Cadence");
+                CREATE INDEX IF NOT EXISTS "IX_WeeklyRecaps_Cadence_Status_PublishedAtUtc" ON "WeeklyRecaps" ("Cadence", "Status", "PublishedAtUtc");
+                """, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not create WeeklyRecaps Cadence indexes during schema update.");
         }
 
         if (isPostgres && pgColumnTypes != null)

@@ -124,5 +124,90 @@ public class RecapClientTests
         Assert.NotNull(result);
         Assert.Single(result!.Editions);
         Assert.Equal("nigeria-news-recap-dec-7-13-2026", result.Editions[0].Slug);
+        Assert.Equal("Weekly", result.Editions[0].Cadence);
+        Assert.False(result.Editions[0].IsDaily);
+    }
+
+    [Fact]
+    public async Task GetLatestAndEditions_PassCadenceQueryParam_AndDeserializeDailyCadence()
+    {
+        var requestedUris = new List<string>();
+        var dailySample = new WeeklyRecapDto(
+            Id: "recap-daily-1",
+            WeekKey: "2026-12-24",
+            Slug: "nigeria-daily-news-recap-dec-24-2026",
+            Title: "Nigeria Daily News Recap: Dec 24, 2026",
+            MetaDescription: "Today's Nigerian news digest.",
+            WeekStartUtc: new DateTime(2026, 12, 23, 17, 0, 0, DateTimeKind.Utc),
+            WeekEndUtc: new DateTime(2026, 12, 24, 17, 0, 0, DateTimeKind.Utc),
+            EditorialIntro: "Top developments across Nigeria today.",
+            EditorNote: null,
+            AuthorName: "News Stand NG Editorial Desk",
+            AuthorRole: "Editorial Team",
+            ReviewedBy: null,
+            ReviewedAtUtc: null,
+            AutoPublishAtUtc: null,
+            IsAutoPublished: true,
+            ScriptText: "Welcome to News Stand NG.",
+            AudioUrl: null,
+            AudioDurationSeconds: null,
+            VideoUrl: null,
+            ThumbnailUrl: null,
+            MediaStatus: "None",
+            Status: "Published",
+            GeneratedAtUtc: DateTime.UtcNow,
+            PublishedAtUtc: DateTime.UtcNow,
+            UpdatedAtUtc: DateTime.UtcNow,
+            Categories: [],
+            Personalities: [],
+            Cadence: "Daily");
+
+        var editionsSample = new RecapEditionsPageDto(
+            Editions:
+            [
+                new RecapEditionSummaryDto(
+                    "recap-daily-1", "2026-12-24", "nigeria-daily-news-recap-dec-24-2026",
+                    "Nigeria Daily News Recap: Dec 24, 2026", "Desc",
+                    dailySample.WeekStartUtc, dailySample.WeekEndUtc,
+                    "News Stand NG Editorial Desk", "Published", "None",
+                    true, null, DateTime.UtcNow, DateTime.UtcNow, 6, 3, null, Cadence: "Daily")
+            ],
+            Page: 1,
+            PageSize: 10,
+            TotalCount: 1,
+            TotalPages: 1);
+
+        var opts = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        var client = new NigerianNewsGrid.Client.NewsApiClient(new HttpClient(new StubHandler(req =>
+        {
+            var uriStr = req.RequestUri!.ToString();
+            requestedUris.Add(uriStr);
+            var payload = uriStr.Contains("/editions")
+                ? JsonSerializer.Serialize(editionsSample, opts)
+                : JsonSerializer.Serialize(dailySample, opts);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(payload, Encoding.UTF8, "application/json")
+            };
+        })))
+        {
+            BaseUrl = "https://api.newsstand.ng"
+        };
+
+        var latest = await client.GetLatestRecapAsync(cadence: "Daily");
+        var page = await client.GetRecapEditionsAsync(page: 1, pageSize: 10, cadence: "Daily");
+
+        Assert.NotNull(latest);
+        Assert.Equal("Daily", latest!.Cadence);
+        Assert.True(latest.IsDaily);
+        Assert.Equal("DAILY RECAP", latest.CadenceBadge);
+
+        Assert.NotNull(page);
+        Assert.Single(page!.Editions);
+        Assert.True(page.Editions[0].IsDaily);
+        Assert.Equal("Daily · 2026-12-24", page.Editions[0].ChipLabel);
+
+        Assert.Contains(requestedUris, u => u.Contains("api/v1/recap/latest?cadence=Daily"));
+        Assert.Contains(requestedUris, u => u.Contains("api/v1/recap/editions?page=1&pageSize=10&cadence=Daily"));
     }
 }

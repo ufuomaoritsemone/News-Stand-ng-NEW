@@ -62,34 +62,50 @@ public class BriefingService : IBriefingService
             topPerCategory, preferredLanguage);
 
         // Freshness cutoff — avoid scanning entire table into memory
-        var cutoff = DateTime.UtcNow.AddDays(-3);
+        var now = DateTime.UtcNow;
+        var cutoff = now.AddDays(-3);
         var articles = await _db.Articles
             .AsNoTracking()
-            .Where(a => a.PublishedAt >= cutoff || (a.IsSponsored && (a.CampaignExpiresAt == null || a.CampaignExpiresAt > DateTime.UtcNow)))
-            .OrderByDescending(a => a.IsPinned && a.IsSponsored && (a.CampaignExpiresAt == null || a.CampaignExpiresAt > DateTime.UtcNow))
-            .ThenByDescending(a => a.PublishedAt)
+            .Where(a => !a.IsSponsored && a.PublishedAt >= cutoff)
+            .OrderByDescending(a => a.PublishedAt)
             .Take(250)
             .ToListAsync(cancellationToken);
 
-        // Fallback to most-recent 200 if recent window is sparse
+        // Fallback to most-recent 200 organic stories if recent window is sparse
         if (articles.Count == 0)
         {
             articles = await _db.Articles
                 .AsNoTracking()
-                .OrderByDescending(a => a.IsPinned && a.IsSponsored && (a.CampaignExpiresAt == null || a.CampaignExpiresAt > DateTime.UtcNow))
-                .ThenByDescending(a => a.PublishedAt ?? DateTime.MinValue)
+                .Where(a => !a.IsSponsored)
+                .OrderByDescending(a => a.PublishedAt ?? DateTime.MinValue)
                 .Take(200)
                 .ToListAsync(cancellationToken);
         }
 
-        if (articles.Count == 0)
+        // Always load active mobile/all-platform in-feed sponsored campaigns separately so
+        // unpinned campaigns are never crowded out by recent organic traffic or .Take(topPerCategory).
+        var activeInFeedSponsors = await _db.Articles
+            .AsNoTracking()
+            .Where(a => a.IsSponsored &&
+                        (a.CampaignExpiresAt == null || a.CampaignExpiresAt > now) &&
+                        (string.IsNullOrEmpty(a.TargetPlatform) ||
+                         a.TargetPlatform.ToLower() == "all" ||
+                         a.TargetPlatform.ToLower() == "mobile") &&
+                        (string.IsNullOrEmpty(a.PlacementZone) ||
+                         a.PlacementZone.ToLower() == "mainpage_infeed"))
+            .OrderByDescending(a => a.IsPinned)
+            .ThenByDescending(a => a.PriorityWeight)
+            .ThenByDescending(a => a.PublishedAt ?? DateTime.MinValue)
+            .ToListAsync(cancellationToken);
+
+        if (articles.Count == 0 && activeInFeedSponsors.Count == 0)
         {
             _logger.LogWarning("No articles found in database.");
             return new BriefingResult(new List<BriefingCategoryDto>(), CacheHit: false, HoursStale: 0);
         }
 
         var topArticlesByCategory = articles
-            .GroupBy(a => string.IsNullOrWhiteSpace(a.Category) ? "General" : a.Category)
+            .GroupBy(a => string.IsNullOrWhiteSpace(a.Category) ? "General" : a.Category, StringComparer.OrdinalIgnoreCase)
             .Select(g => new
             {
                 Category = g.Key,
@@ -98,6 +114,27 @@ public class BriefingService : IBriefingService
                     .ToList()
             })
             .ToList();
+
+        // Merge active mobile-eligible in-feed sponsors into their categories without displacing organic slots
+        if (activeInFeedSponsors.Count > 0)
+        {
+            var byCategory = topArticlesByCategory.ToDictionary(x => x.Category, x => x.Articles, StringComparer.OrdinalIgnoreCase);
+            foreach (var sponsor in activeInFeedSponsors)
+            {
+                var cat = string.IsNullOrWhiteSpace(sponsor.Category) ? "Business" : sponsor.Category;
+                if (!byCategory.TryGetValue(cat, out var list))
+                {
+                    list = [];
+                    byCategory[cat] = list;
+                    topArticlesByCategory.Add(new { Category = cat, Articles = list });
+                }
+
+                if (!list.Any(existing => string.Equals(existing.Id, sponsor.Id, StringComparison.OrdinalIgnoreCase)))
+                {
+                    list.Insert(0, sponsor);
+                }
+            }
+        }
 
         var topArticleIds = topArticlesByCategory
             .SelectMany(g => g.Articles)
@@ -151,14 +188,15 @@ public class BriefingService : IBriefingService
                             Author          = a.Author,
                             ContentType     = string.IsNullOrWhiteSpace(a.ContentType) ? "News" : a.ContentType,
                             Slug            = !string.IsNullOrEmpty(a.Slug) ? a.Slug : _slugService.GenerateArticleSlug(a.Title, a.Id),
-                            IsSponsored     = a.IsSponsored && (a.CampaignExpiresAt == null || a.CampaignExpiresAt > DateTime.UtcNow),
-                            SponsorName     = a.SponsorName,
-                            SponsorUrl      = a.SponsorUrl,
-                            IsPinned        = a.IsPinned,
-                            TargetPosition  = a.TargetPosition,
-                            PriorityWeight  = a.PriorityWeight,
-                            PlacementZone   = a.PlacementZone ?? "MainPage_InFeed",
-                            TargetPlatform  = a.TargetPlatform ?? "All",
+                            IsSponsored       = a.IsSponsored && (a.CampaignExpiresAt == null || a.CampaignExpiresAt > now),
+                            SponsorName       = a.SponsorName,
+                            SponsorUrl        = a.SponsorUrl,
+                            CampaignExpiresAt = a.CampaignExpiresAt,
+                            IsPinned          = a.IsPinned,
+                            TargetPosition    = a.TargetPosition,
+                            PriorityWeight    = a.PriorityWeight,
+                            PlacementZone     = string.IsNullOrWhiteSpace(a.PlacementZone) ? "MainPage_InFeed" : a.PlacementZone,
+                            TargetPlatform    = string.IsNullOrWhiteSpace(a.TargetPlatform) ? "All" : a.TargetPlatform,
                             HasAiSummary          = enr != null,
                             AiSummary             = aiSummary,
                             AiSummaryEngine       = enr?.Engine,

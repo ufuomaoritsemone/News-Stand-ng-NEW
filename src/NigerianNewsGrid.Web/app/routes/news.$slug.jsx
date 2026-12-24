@@ -88,7 +88,10 @@ export async function loader({ params }) {
   }
 
   try {
-    const article = await api.getArticleBySlug(slug);
+    const [article, recapBacklinks] = await Promise.all([
+      api.getArticleBySlug(slug),
+      api.getRecapBacklinks({ articleSlug: slug }).catch(() => []),
+    ]);
     if (!article) {
       throw new Response("Article Not Found", { status: 404 });
     }
@@ -98,7 +101,7 @@ export async function loader({ params }) {
       return redirect(`/news/${article.redirectSlug}`, 301);
     }
 
-    return { article };
+    return { article, recapBacklinks: Array.isArray(recapBacklinks) ? recapBacklinks : [] };
   } catch (err) {
     if (err instanceof Response) throw err;
     console.warn(`[SSR News Loader] Failed for slug '${slug}':`, err.message);
@@ -108,7 +111,7 @@ export async function loader({ params }) {
 }
 
 export default function ArticleLandingPage() {
-  const { article: initialArticle } = useLoaderData();
+  const { article: initialArticle, recapBacklinks = [] } = useLoaderData();
   const [article, setArticle] = useState(initialArticle);
   const [copied, setCopied] = useState(false);
   const [isBookmarked, setIsBookmarked] = useState(false);
@@ -412,6 +415,51 @@ export default function ArticleLandingPage() {
                 Photo courtesy of {article.source || "Publisher"} · Verified via News Stand NG
               </figcaption>
             </figure>
+          )}
+
+          {/* Contextual Original Weekly Recap Callout (funnels authority to flagship original stories) */}
+          {!article.isSponsored && recapBacklinks.length > 0 && (
+            <aside
+              aria-label="Original Weekly Recap Analysis"
+              style={{
+                margin: "0 0 1.35rem",
+                padding: "1rem 1.15rem",
+                borderRadius: "12px",
+                border: "1px solid rgba(225, 29, 72, 0.35)",
+                background: "rgba(225, 29, 72, 0.06)",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.76rem", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--accent-primary, #e11d48)", marginBottom: "0.35rem" }}>
+                <Sparkles size={14} />
+                <span>In-Depth Original Weekly Recap</span>
+              </div>
+              {recapBacklinks.slice(0, 1).map((recap) => {
+                const targetHref = recap.storySlug
+                  ? `/recap/${recap.slug}/${recap.storySlug}`
+                  : `/recap/${recap.slug}`;
+                return (
+                  <div key={`${recap.slug}-${recap.storySlug || "edition"}`}>
+                    <div style={{ fontWeight: 700, fontSize: "1rem", lineHeight: 1.35, marginBottom: "0.3rem" }}>
+                      <Link to={targetHref} style={{ color: "inherit", textDecoration: "none" }}>
+                        {recap.storyHeadline || recap.title}
+                      </Link>
+                    </div>
+                    {recap.storySummary && (
+                      <p style={{ margin: "0 0 0.55rem", fontSize: "0.86rem", color: "var(--text-muted, #9ca3af)", lineHeight: 1.5 }}>
+                        {recap.storySummary}
+                      </p>
+                    )}
+                    <Link
+                      to={targetHref}
+                      style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.84rem", fontWeight: 700, color: "var(--accent-primary, #e11d48)", textDecoration: "none" }}
+                    >
+                      <span>Read our original multi-source analysis</span>
+                      <ArrowRight size={14} />
+                    </Link>
+                  </div>
+                );
+              })}
+            </aside>
           )}
 
           {/* Publisher Referral Notice (Aggregator Compliance & Attribution) */}

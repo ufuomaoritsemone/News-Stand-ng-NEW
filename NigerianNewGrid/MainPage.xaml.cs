@@ -27,6 +27,7 @@ public partial class MainPage : ContentPage
             _vm = viewModel;
             BindingContext = _vm;
             _vm.ScrollToTopRequested += OnScrollToTopRequested;
+            _vm.SponsoredHeaderChanged += OnSponsoredHeaderChanged;
 #if DEBUG && ANDROID
             Android.Util.Log.Info("APP_DEBUG", "MainPage BindingContext SET");
 #endif
@@ -78,6 +79,15 @@ public partial class MainPage : ContentPage
         {
             Debug.WriteLine($"[MainPage] Search navigation error: {ex.Message}");
         }
+    }
+
+    private void OnSponsoredHeaderChanged()
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            (FeedHeaderLayout as IView)?.InvalidateMeasure();
+            (FeedCollectionView as IView)?.InvalidateMeasure();
+        });
     }
 
     private void OnScrollToTopRequested()

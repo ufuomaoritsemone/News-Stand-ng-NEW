@@ -101,7 +101,7 @@ export default function Navbar({
                 >
                   Top Stories
                 </button>
-                <a href="/recap" className="buletin-nav-item" title="Original Weekly News Recap & 14-Day Story Arcs">
+                <a href="/recap" className="buletin-nav-item" title="Daily & Weekly Original Nigerian News Recaps">
                   <FileText size={13} style={{ marginRight: 4, verticalAlign: 'text-bottom' }} />
                   <span>News Recap</span>
                 </a>
@@ -377,6 +377,16 @@ export default function Navbar({
               <Compass size={18} />
               <span>Top Stories & Headlines</span>
             </button>
+
+            <a
+              href="/recap"
+              className="mobile-drawer-link"
+              onClick={() => setIsMobileMenuOpen(false)}
+            >
+              <FileText size={18} />
+              <span>News Recaps</span>
+              <span className="mobile-drawer-badge new">Original</span>
+            </a>
 
             <a
               href="/states"

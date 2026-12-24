@@ -281,28 +281,45 @@ public class ArticleIngestionService : IArticleIngestionService
     public async Task<List<ArticleDto>> GetSponsoredArticlesAsync(
         string? platform = null,
         string? zone = null,
+        bool activeOnly = false,
         CancellationToken ct = default)
     {
         var query = _db.Articles
             .AsNoTracking()
             .Where(a => a.IsSponsored);
 
+        if (activeOnly)
+        {
+            var now = DateTime.UtcNow;
+            query = query.Where(a => a.CampaignExpiresAt == null || a.CampaignExpiresAt > now);
+        }
+
         if (!string.IsNullOrWhiteSpace(platform) && !platform.Equals("All", StringComparison.OrdinalIgnoreCase))
         {
-            query = query.Where(a => a.TargetPlatform == "All" || a.TargetPlatform == platform);
+            var normalizedPlatform = platform.Trim().ToLowerInvariant();
+            query = query.Where(a =>
+                string.IsNullOrEmpty(a.TargetPlatform) ||
+                a.TargetPlatform.ToLower() == "all" ||
+                a.TargetPlatform.ToLower() == normalizedPlatform);
         }
 
         if (!string.IsNullOrWhiteSpace(zone))
         {
-            query = query.Where(a => a.PlacementZone == zone);
+            var normalizedZone = zone.Trim().ToLowerInvariant();
+            query = normalizedZone == "mainpage_infeed"
+                ? query.Where(a => string.IsNullOrEmpty(a.PlacementZone) || a.PlacementZone.ToLower() == normalizedZone)
+                : query.Where(a => a.PlacementZone != null && a.PlacementZone.ToLower() == normalizedZone);
         }
 
         return await query
-            .OrderByDescending(a => a.PublishedAt ?? DateTime.MinValue)
+            .OrderByDescending(a => a.IsPinned)
+            .ThenByDescending(a => a.PriorityWeight)
+            .ThenByDescending(a => a.PublishedAt ?? DateTime.MinValue)
             .Select(a => new ArticleDto
             {
                 Id                = a.Id,
                 Title             = a.Title,
+                Slug              = a.Slug,
                 Summary           = a.Summary,
                 Content           = a.Content,
                 Url               = a.Url,
@@ -317,8 +334,8 @@ public class ArticleIngestionService : IArticleIngestionService
                 IsPinned          = a.IsPinned,
                 TargetPosition    = a.TargetPosition,
                 PriorityWeight    = a.PriorityWeight,
-                PlacementZone     = a.PlacementZone ?? "MainPage_InFeed",
-                TargetPlatform    = a.TargetPlatform ?? "All",
+                PlacementZone     = string.IsNullOrWhiteSpace(a.PlacementZone) ? "MainPage_InFeed" : a.PlacementZone,
+                TargetPlatform    = string.IsNullOrWhiteSpace(a.TargetPlatform) ? "All" : a.TargetPlatform,
                 ImpressionCount   = a.ImpressionCount,
                 ClickCount        = a.ClickCount
             })
@@ -654,10 +671,12 @@ public class ArticleIngestionService : IArticleIngestionService
             SponsorUrl        = a.SponsorUrl,
             CampaignExpiresAt = a.CampaignExpiresAt,
             IsPinned          = a.IsPinned,
+            TargetPosition    = a.TargetPosition,
+            PriorityWeight    = a.PriorityWeight,
             ImpressionCount   = a.ImpressionCount,
             ClickCount        = a.ClickCount,
-            PlacementZone     = a.PlacementZone ?? "MainPage_InFeed",
-            TargetPlatform    = a.TargetPlatform ?? "All",
+            PlacementZone     = string.IsNullOrWhiteSpace(a.PlacementZone) ? "MainPage_InFeed" : a.PlacementZone,
+            TargetPlatform    = string.IsNullOrWhiteSpace(a.TargetPlatform) ? "All" : a.TargetPlatform,
             HasAiSummary      = effectiveEnr != null,
             AiSummaryEngine   = effectiveEnr?.Engine,
             AiSummary         = effectiveEnr?.FullSummary?.ExecutiveOverview ?? effectiveEnr?.KeyTakeaways.FirstOrDefault(),

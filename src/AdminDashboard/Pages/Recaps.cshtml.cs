@@ -24,6 +24,9 @@ public class RecapsModel(
     [BindProperty(SupportsGet = true)]
     public string? Id { get; set; }
 
+    [BindProperty(SupportsGet = true)]
+    public string? CadenceFilter { get; set; }
+
     [BindProperty]
     public EditRecapForm Form { get; set; } = new();
 
@@ -31,7 +34,19 @@ public class RecapsModel(
     public bool ForceRegenerate { get; set; }
 
     [BindProperty]
+    public string? GenerateCadence { get; set; }
+
+    [BindProperty]
     public string? ImageModelOverride { get; set; }
+
+    public bool IsSundayWatNow
+    {
+        get
+        {
+            var wat = DateTime.UtcNow.AddHours(1);
+            return wat.DayOfWeek == DayOfWeek.Sunday;
+        }
+    }
 
     public string ResolveComicPreviewUrl(string? comicUrl)
     {
@@ -60,34 +75,40 @@ public class RecapsModel(
         }
     }
 
-    public async Task<IActionResult> OnPostGenerateAsync()
+    public async Task<IActionResult> OnPostGenerateAsync(string? cadence = null)
     {
+        var targetCadence = string.Equals(cadence ?? GenerateCadence, "Daily", StringComparison.OrdinalIgnoreCase)
+            ? "Daily"
+            : "Weekly";
         var client = httpClientFactory.CreateClient("NewsApiClient");
         try
         {
             var resp = await client.PostAsJsonAsync($"{ApiBase}/api/v1/recap/generate", new
             {
+                cadence = targetCadence,
                 forceRegenerate = ForceRegenerate,
-                publishImmediately = false
+                publishImmediately = false,
+                allowSundayDailyOverride = targetCadence == "Daily"
             });
 
             if (resp.IsSuccessStatusCode)
             {
                 var created = await resp.Content.ReadFromJsonAsync<WeeklyRecapDetailVm>(JsonOptions);
-                TempData["Message"] = $"Generated Weekly Recap draft ({created?.WeekKey}) in PendingReview.";
-                return RedirectToPage("/Recaps", new { id = created?.Id });
+                var label = string.Equals(created?.Cadence, "Daily", StringComparison.OrdinalIgnoreCase) ? "Daily" : "Weekly";
+                TempData["Message"] = $"Generated {label} Recap draft ({created?.WeekKey}) with status {created?.Status}.";
+                return RedirectToPage("/Recaps", new { id = created?.Id, cadenceFilter = CadenceFilter });
             }
 
             var err = await resp.Content.ReadAsStringAsync();
-            TempData["Error"] = $"Failed to generate recap: HTTP {(int)resp.StatusCode} - {err}";
+            TempData["Error"] = $"Failed to generate {targetCadence} recap: HTTP {(int)resp.StatusCode} - {err}";
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Error generating WeeklyRecap from AdminDashboard.");
+            logger.LogError(ex, "Error generating {Cadence} Recap from AdminDashboard.", targetCadence);
             TempData["Error"] = $"Error generating recap: {ex.Message}";
         }
 
-        return RedirectToPage("/Recaps");
+        return RedirectToPage("/Recaps", new { cadenceFilter = CadenceFilter });
     }
 
     public async Task<IActionResult> OnPostSaveAsync()
@@ -137,7 +158,7 @@ public class RecapsModel(
             var resp = await client.PutAsJsonAsync($"{ApiBase}/api/v1/recap/admin/{Form.Id}", payload);
             if (resp.IsSuccessStatusCode)
             {
-                TempData["Message"] = "Weekly Recap draft saved successfully.";
+                TempData["Message"] = "News Recap draft saved successfully.";
             }
             else
             {
@@ -277,7 +298,7 @@ public class RecapsModel(
 
             if (resp.IsSuccessStatusCode)
             {
-                TempData["Message"] = "Weekly Recap approved, published live, and submitted to IndexNow!";
+                TempData["Message"] = "News Recap approved, published live, and submitted to IndexNow!";
             }
             else
             {
@@ -299,7 +320,13 @@ public class RecapsModel(
         var client = httpClientFactory.CreateClient("NewsApiClient");
         try
         {
-            var resp = await client.GetAsync($"{ApiBase}/api/v1/recap/admin/list?page=1&pageSize=24");
+            var qs = "page=1&pageSize=30";
+            if (!string.IsNullOrWhiteSpace(CadenceFilter) && !CadenceFilter.Equals("All", StringComparison.OrdinalIgnoreCase))
+            {
+                qs += $"&cadence={Uri.EscapeDataString(CadenceFilter.Trim())}";
+            }
+
+            var resp = await client.GetAsync($"{ApiBase}/api/v1/recap/admin/list?{qs}");
             if (resp.IsSuccessStatusCode)
             {
                 var page = await resp.Content.ReadFromJsonAsync<RecapEditionsPageVm>(JsonOptions);
@@ -308,8 +335,8 @@ public class RecapsModel(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Could not load WeeklyRecap editions.");
-            TempData["Error"] = $"Could not load Weekly Recaps from API: {ex.Message}";
+            logger.LogWarning(ex, "Could not load News Recap editions.");
+            TempData["Error"] = $"Could not load News Recaps from API: {ex.Message}";
         }
     }
 
@@ -385,6 +412,7 @@ public class RecapsModel(
     public sealed class RecapEditionSummaryVm
     {
         public string Id { get; set; } = string.Empty;
+        public string Cadence { get; set; } = "Weekly";
         public string WeekKey { get; set; } = string.Empty;
         public string Slug { get; set; } = string.Empty;
         public string Title { get; set; } = string.Empty;
@@ -403,6 +431,7 @@ public class RecapsModel(
     public sealed class WeeklyRecapDetailVm
     {
         public string Id { get; set; } = string.Empty;
+        public string Cadence { get; set; } = "Weekly";
         public string WeekKey { get; set; } = string.Empty;
         public string Slug { get; set; } = string.Empty;
         public string Title { get; set; } = string.Empty;

@@ -106,4 +106,59 @@ public class SeoSitemapEndpointTests
         var error = Assert.IsType<ErrorResponseDto>(badRequest.Value);
         Assert.Equal("INVALID_TYPE", error.Error.Code);
     }
+
+    [Fact]
+    public async Task GetSitemapEntries_NewsType_PrioritizesFreshOriginalRecapStoriesAheadOfAggregatedArticles()
+    {
+        var db = CreateInMemoryDb(Guid.NewGuid().ToString());
+
+        db.Articles.Add(new Article
+        {
+            Id = "art_fresh_1",
+            Title = "Aggregated Breaking Story",
+            Slug = "aggregated-breaking-story-111111",
+            PublishedAt = DateTime.UtcNow.AddHours(-2),
+            IsSponsored = false
+        });
+
+        db.WeeklyRecaps.Add(new WeeklyRecap
+        {
+            Id = "recap-fresh-1",
+            WeekKey = "2026-W51",
+            Slug = "nigeria-news-recap-dec-14-20-2026",
+            Title = "Nigeria Weekly News Recap",
+            Status = RecapStatus.Published,
+            PublishedAtUtc = DateTime.UtcNow.AddHours(-3),
+            UpdatedAtUtc = DateTime.UtcNow.AddHours(-1),
+            Items =
+            [
+                new WeeklyRecapItem
+                {
+                    Id = "recap-item-1",
+                    WeeklyRecapId = "recap-fresh-1",
+                    Category = "Politics",
+                    Rank = 1,
+                    Headline = "Inside the Senate's Tax Reform Showdown",
+                    Slug = "inside-the-senates-tax-reform-showdown",
+                    PublishedAtUtc = DateTime.UtcNow.AddHours(-3)
+                }
+            ]
+        });
+
+        await db.SaveChangesAsync();
+
+        var controller = new SeoController(db, NullLogger<SeoController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        var result = await controller.GetSitemapEntries(type: "news");
+        var okResult = Assert.IsType<OkObjectResult>(result);
+        var response = Assert.IsType<SitemapEntriesResponse>(okResult.Value);
+
+        Assert.Equal(2, response.TotalCount);
+        Assert.Equal("/recap/nigeria-news-recap-dec-14-20-2026/inside-the-senates-tax-reform-showdown", response.Entries[0].Loc);
+        Assert.Equal(1.0, response.Entries[0].Priority);
+        Assert.Equal("/news/aggregated-breaking-story-111111", response.Entries[1].Loc);
+    }
 }

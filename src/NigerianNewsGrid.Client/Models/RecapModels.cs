@@ -88,7 +88,12 @@ public record WeeklyRecapDto(
     DateTime? PublishedAtUtc,
     DateTime UpdatedAtUtc,
     List<RecapCategoryGroupDto> Categories,
-    List<RecapPersonalityDto> Personalities);
+    List<RecapPersonalityDto> Personalities,
+    string Cadence = "Weekly")
+{
+    public bool IsDaily => string.Equals(Cadence, "Daily", StringComparison.OrdinalIgnoreCase);
+    public string CadenceBadge => IsDaily ? "DAILY RECAP" : "WEEKLY RECAP";
+}
 
 public record RecapEditionSummaryDto(
     string Id,
@@ -107,7 +112,13 @@ public record RecapEditionSummaryDto(
     DateTime UpdatedAtUtc,
     int StoryCount,
     int PersonalityCount,
-    string? ThumbnailUrl);
+    string? ThumbnailUrl,
+    string Cadence = "Weekly")
+{
+    public bool IsDaily => string.Equals(Cadence, "Daily", StringComparison.OrdinalIgnoreCase);
+    public string CadenceShortLabel => IsDaily ? "DAILY" : "WEEKLY";
+    public string ChipLabel => IsDaily ? $"Daily · {WeekKey}" : $"Weekly · {WeekKey}";
+}
 
 public record RecapEditionsPageDto(
     List<RecapEditionSummaryDto> Editions,

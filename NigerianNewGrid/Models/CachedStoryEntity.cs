@@ -37,6 +37,7 @@ public class CachedStoryEntity
     public bool IsSponsored { get; set; }
     public string? SponsorName { get; set; }
     public string? SponsorUrl { get; set; }
+    public DateTime? CampaignExpiresAt { get; set; }
     public bool IsPinned { get; set; }
     public int? TargetPosition { get; set; }
     public int PriorityWeight { get; set; } = 1;
@@ -86,6 +87,7 @@ public class CachedStoryEntity
         IsSponsored = IsSponsored,
         SponsorName = SponsorName,
         SponsorUrl = SponsorUrl,
+        CampaignExpiresAt = CampaignExpiresAt,
         IsPinned = IsPinned,
         TargetPosition = TargetPosition,
         PriorityWeight = PriorityWeight,
@@ -131,6 +133,7 @@ public class CachedStoryEntity
         IsSponsored = item.IsSponsored,
         SponsorName = item.SponsorName,
         SponsorUrl = item.SponsorUrl,
+        CampaignExpiresAt = item.CampaignExpiresAt,
         IsPinned = item.IsPinned,
         TargetPosition = item.TargetPosition,
         PriorityWeight = item.PriorityWeight,

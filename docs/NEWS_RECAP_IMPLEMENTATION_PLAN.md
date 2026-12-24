@@ -1,6 +1,6 @@
-# Weekly News Recap — Implementation Plan
+# Daily & Weekly News Recap — Implementation Plan
 
-> **Status:** Reviewed & Ready for Development  
+> **Status:** Implemented (Unified Daily Mon–Sat + Sunday Flagship Weekly Architecture)  
 > **Scope:** `NewsApi`, `AdminDashboard`, `NigerianNewsGrid.Client`, `NigerianNewsGrid.Web`, `NigerianNewGrid` (.NET MAUI)  
 > **Future Extension:** Scheduled AI Video & Audio Pipeline (`TtsWorker` / Media Worker)
 
@@ -8,7 +8,9 @@
 
 ## 1. Overview & Goals
 
-Add an original, editorially reviewed **Weekly News Recap** section to both the Website and Mobile App that delivers a **weekly synthesis** of prevalent Nigerian and international stories across **Politics**, **Business**, **Entertainment**, **International**, and other active categories (**Technology**, **Sports**, **Crime**, **General**, etc.).
+Deliver an original, editorially reviewed **Daily & Weekly News Recap** section across both the Website and Mobile App:
+- **Monday – Saturday (Daily News Recap)**: A lean, high-signal daily digest (24-hour primary window, 7-day continuity lookback, anti-repetition delta filter against the prior 2 daily editions, max 8 stories / 2 per category, up to 3 key newsmakers, 220–320 word original narratives, and `LeadOnly` default hero comic).
+- **Sunday (Weekly News Recap — No Daily Recap on Sundays)**: Because Sunday news flow is slower, Sunday is reserved exclusively for News Stand NG's flagship **Weekly News Recap** synthesizing prevalent Nigerian and international stories across **Politics**, **Business**, **Entertainment**, **International**, and **Other** (14-day multi-week story arcs, 3–5 stories per core category, 5–8 prominent personalities, 450–600 word magazine features, and full newspaper editorial cartoons).
 
 ### Why This Matters for SEO
 Because aggregated article pages primarily surface excerpts and single-story summaries, **Weekly News Recaps** serve as News Stand NG's flagship **original editorial analysis**—combining multi-source synthesis, 14-day story continuity, human editorial review/byline attribution (E-E-A-T), and `AnalysisNewsArticle` structured data to earn high-intent organic search and Google Discover traffic.
@@ -161,11 +163,11 @@ Because aggregated article pages primarily surface excerpts and single-story sum
 ---
 
 ## 7. Confirmed Decisions
-- [x] **Publishing & E-E-A-T Workflow**: AI-drafted in `PendingReview` for review/editing & named byline in `AdminDashboard`, with automatic publish fallback if unreviewed.
-- [x] **Weekly Schedule (WAT)**: Draft auto-generated **Sunday 6:00 PM WAT** → 12-hour review window → auto-publish fallback **Monday 6:00 AM WAT** (configurable).
+- [x] **Unified Cadence Model**: Single `WeeklyRecaps` table extended with `Cadence` (`"Daily"` | `"Weekly"`), unique `WeekKey` (`yyyy-MM-dd` for Daily, `yyyy-Www` for Weekly), flat canonical URLs (`/recap/nigeria-daily-news-recap-{mmm}-{d}-{yyyy}` and `/recap/nigeria-news-recap-{mmm}-{d1}-{d2}-{yyyy}`), and `?cadence=` filtering across API, Client, Web, Admin, and MAUI.
+- [x] **Mon–Sat Daily Schedule (WAT)**: Draft auto-generated **Mon–Sat 6:00 PM WAT** (`Recap:DailyGenerateHourWat = 18`) → **1-hour** review window (`Recap:DailyReviewWindowHours = 1`, `0` = immediate publish) → auto-publishes **7:00 PM WAT**. **No Daily Recap on Sundays.**
+- [x] **Sunday Weekly Schedule (WAT)**: Draft auto-generated **Sunday 8:00 AM WAT** (`Recap:WeeklyGenerateHourWat = 8`) → **4-hour** review window (`Recap:ReviewWindowHours = 4`) → auto-publishes **Sunday 12:00 PM WAT** (configurable).
+- [x] **Daily Comics Policy (`Recap:DailyComicMode`)**: Defaults to **`LeadOnly`** (1 hero editorial comic for the top story of each Daily Recap; Weekly continues generating comics for all stories; configurable to `All` or `None` in Admin Settings).
+- [x] **Anti-Repetition & Edition Depth**: Daily editions skip stagnant clusters from the prior 2 Daily Recaps with no fresh 24h articles, cap at **8 stories total (max 2/category)** and **3 key newsmakers**. Weekly editions keep **3–5 stories/category**, **5–8 prominent personalities**, and **14-day story arcs**.
 - [x] **Default Byline**: `"News Stand NG Editorial Desk"` on auto-publish; overridable by a named editor during review.
-- [x] **Content Scope**: Lean & focused—Editorial Intro, 14-day Story Arcs, and Prominent Personalities (no extra data/framing modules for now).
-- [x] **Edition Depth**: **3–5 stories per core category** (`Politics`, `Business`, `Entertainment`, `International`, plus `Other`) and **5–8 prominent personalities** per weekly edition.
-- [x] **SEO & Indexing**: Keyword-rich date slugs (`/recap/nigeria-news-recap-dec-7-13-2026`), `AnalysisNewsArticle` + `BreadcrumbList` + `ItemList` JSON-LD, dedicated `/sitemap-recaps.xml`, `/feed.xml` inclusion, `IndexNow` ping on publish, and bidirectional internal links with `/story/:slug` and `/topic/:slug`.
-- [x] **Site SEO Boundary**: Strictly scoped to Weekly News Recap (existing `/news/:slug` indexation unchanged).
-- [x] **Mobile Navigation**: Featured Recap banner on `MainPage` and `DiscoverPage` opening `RecapPage` (keeps the 4-tab `AppShell.xaml` clean), sequenced after Backend, Admin Review, and Web SEO.
+- [x] **SEO & Indexing**: Keyword-rich date slugs, `CollectionPage` + `AnalysisNewsArticle` + `BreadcrumbList` + `ItemList` JSON-LD, `/sitemap-recaps.xml`, `/sitemap-news.xml` (48h Google News window), `/feed.xml` inclusion, `IndexNow` ping on publish, and bidirectional internal links with `/news/:slug`, `/story/:slug`, and `/topic/:slug`.
+- [x] **Mobile Navigation**: Featured Daily & Weekly Recap banner on `MainPage` and `DiscoverPage` opening `RecapPage` with `All` / `Daily` / `Weekly` cadence filter chips.

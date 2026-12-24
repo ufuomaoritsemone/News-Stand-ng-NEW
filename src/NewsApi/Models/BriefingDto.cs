@@ -23,6 +23,7 @@ public class BriefingItemDto
     public bool IsSponsored { get; set; }
     public string? SponsorName { get; set; }
     public string? SponsorUrl { get; set; }
+    public DateTime? CampaignExpiresAt { get; set; }
     public bool IsPinned { get; set; }
     public int? TargetPosition { get; set; }
     public int PriorityWeight { get; set; } = 1;

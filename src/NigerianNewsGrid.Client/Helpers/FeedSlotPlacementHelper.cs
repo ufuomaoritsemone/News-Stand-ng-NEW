@@ -81,10 +81,16 @@ public static class FeedSlotPlacementHelper
         var slotMap = new Dictionary<int, BriefingItem>();
 
         // Sort candidates: pinned first, then higher priority weight, then newest published
+        var now = DateTime.UtcNow;
         var candidates = sponsoredStories
             .Where(s => s.IsSponsored &&
-                        (string.IsNullOrEmpty(s.TargetPlatform) || s.TargetPlatform == "All" || s.TargetPlatform.Equals("Mobile", StringComparison.OrdinalIgnoreCase)) &&
-                        (string.IsNullOrEmpty(s.PlacementZone) || s.PlacementZone.Equals("MainPage_InFeed", StringComparison.OrdinalIgnoreCase)))
+                        !s.IsAdMobPlaceholder &&
+                        (s.CampaignExpiresAt == null || s.CampaignExpiresAt > now) &&
+                        (string.IsNullOrWhiteSpace(s.TargetPlatform) ||
+                         s.TargetPlatform.Equals("All", StringComparison.OrdinalIgnoreCase) ||
+                         s.TargetPlatform.Equals("Mobile", StringComparison.OrdinalIgnoreCase)) &&
+                        (string.IsNullOrWhiteSpace(s.PlacementZone) ||
+                         s.PlacementZone.Equals("MainPage_InFeed", StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(s => s.IsPinned)
             .ThenByDescending(s => s.PriorityWeight)
             .ThenByDescending(s => s.PublishedAt ?? DateTime.MinValue)

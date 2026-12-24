@@ -83,7 +83,8 @@ public record WeeklyRecapResponseDto(
     DateTime? PublishedAtUtc,
     DateTime UpdatedAtUtc,
     List<RecapCategoryGroupDto> Categories,
-    List<RecapPersonalityResponseDto> Personalities);
+    List<RecapPersonalityResponseDto> Personalities,
+    string Cadence = RecapCadence.Weekly);
 
 public record RecapEditionSummaryDto(
     string Id,
@@ -102,7 +103,8 @@ public record RecapEditionSummaryDto(
     DateTime UpdatedAtUtc,
     int StoryCount,
     int PersonalityCount,
-    string? ThumbnailUrl);
+    string? ThumbnailUrl,
+    string Cadence = RecapCadence.Weekly);
 
 public record RecapEditionsPageDto(
     List<RecapEditionSummaryDto> Editions,
@@ -111,17 +113,32 @@ public record RecapEditionsPageDto(
     int TotalCount,
     int TotalPages);
 
+public record RecapSitemapStoryDto(
+    string Slug,
+    string Headline,
+    string Category,
+    DateTime PublishedAtUtc,
+    string? ImageUrl,
+    string? Caption);
+
 public record RecapSitemapEntryDto(
     string Slug,
     string Title,
     DateTime PublishedAtUtc,
     DateTime UpdatedAtUtc,
-    List<string> StorySlugs);
+    List<string> StorySlugs,
+    string? ThumbnailUrl = null,
+    List<RecapSitemapStoryDto>? Stories = null,
+    string Cadence = RecapCadence.Weekly);
 
 public record RecapStoryNavLinkDto(
     string Slug,
     string Headline,
     string Category);
+
+public record RecapTopicLinkDto(
+    string Slug,
+    string Name);
 
 public record RecapStoryDetailResponseDto(
     string EditionId,
@@ -137,19 +154,29 @@ public record RecapStoryDetailResponseDto(
     DateTime EditionUpdatedAtUtc,
     RecapItemResponseDto Story,
     RecapStoryNavLinkDto? PreviousStory,
-    RecapStoryNavLinkDto? NextStory);
+    RecapStoryNavLinkDto? NextStory,
+    List<RecapTopicLinkDto>? RelatedTopics = null,
+    string Cadence = RecapCadence.Weekly);
 
 public record RecapBacklinkDto(
     string Slug,
     string Title,
     string WeekKey,
     DateTime WeekStartUtc,
-    DateTime WeekEndUtc);
+    DateTime WeekEndUtc,
+    string? StorySlug = null,
+    string? StoryHeadline = null,
+    string? StorySummary = null,
+    string? StoryCategory = null,
+    string? ComicImageUrl = null,
+    string Cadence = RecapCadence.Weekly);
 
 public record GenerateRecapRequest(
     DateTime? WeekEndUtc = null,
     bool ForceRegenerate = false,
-    bool PublishImmediately = false);
+    bool PublishImmediately = false,
+    string? Cadence = null,
+    bool AllowSundayDailyOverride = false);
 
 public record UpdateRecapItemRequest(
     string Id,

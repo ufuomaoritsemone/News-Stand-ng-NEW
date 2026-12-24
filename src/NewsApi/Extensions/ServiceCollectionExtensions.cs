@@ -65,10 +65,10 @@ public static class ServiceCollectionExtensions
                 .Expire(TimeSpan.FromSeconds(600))
                 .Tag("sources"));
 
-            // Weekly News Recap editorial editions (180 seconds)
+            // Daily & Weekly News Recap editorial editions (180 seconds)
             options.AddPolicy("PublicRecap", builder => builder
                 .Expire(TimeSpan.FromSeconds(180))
-                .SetVaryByQuery("category", "page", "pageSize", "storyClusterSlug", "topicSlug")
+                .SetVaryByQuery("category", "cadence", "page", "pageSize", "storyClusterSlug", "topicSlug", "articleSlug")
                 .Tag("recap"));
         });
         services.AddHttpClient();

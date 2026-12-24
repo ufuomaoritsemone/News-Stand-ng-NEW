@@ -423,11 +423,13 @@ public class NewsApiClient
 
     /// <summary>
     /// Fetches direct sponsored campaigns and PR briefings from the backend API.
-    /// Can filter by platform ("Mobile", "Web") and placement zone ("MainPage_HeroSpotlight", "InArticle_Header", etc.).
+    /// Can filter by platform ("Mobile", "Web"), placement zone ("MainPage_HeroSpotlight", "InArticle_Header", etc.),
+    /// and active (non-expired) status.
     /// </summary>
     public async Task<List<BriefingItem>> GetSponsoredArticlesAsync(
         string? platform = "Mobile",
         string? zone = null,
+        bool activeOnly = true,
         CancellationToken cancellationToken = default)
     {
         try
@@ -443,13 +445,27 @@ public class NewsApiClient
             {
                 query["zone"] = zone;
             }
+            if (activeOnly)
+            {
+                query["activeOnly"] = "true";
+            }
             builder.Query = query.ToString();
 
             var response = await _httpClient.GetAsync(builder.Uri, cancellationToken);
             if (!response.IsSuccessStatusCode) return new List<BriefingItem>();
 
-            var items = await response.Content.ReadFromJsonAsync<List<BriefingItem>>(JsonOptions, cancellationToken);
-            return items ?? new List<BriefingItem>();
+            var items = await response.Content.ReadFromJsonAsync<List<BriefingItem>>(JsonOptions, cancellationToken)
+                ?? new List<BriefingItem>();
+
+            if (activeOnly)
+            {
+                var now = DateTime.UtcNow;
+                items = items
+                    .Where(s => s.IsSponsored && (s.CampaignExpiresAt == null || s.CampaignExpiresAt > now))
+                    .ToList();
+            }
+
+            return items;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -637,22 +653,27 @@ public class NewsApiClient
     }
 
     /// <summary>
-    /// Fetches the latest published Weekly News Recap edition, optionally filtered by category.
+    /// Fetches the latest published Daily or Weekly News Recap edition, optionally filtered by category and/or cadence.
     /// </summary>
     public async Task<WeeklyRecapDto?> GetLatestRecapAsync(
         string? category = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? cadence = null)
     {
         try
         {
             var normalizedBaseUrl = NormalizeBaseUrl(BaseUrl);
             var builder = new UriBuilder(new Uri(new Uri(normalizedBaseUrl), "api/v1/recap/latest"));
+            var query = System.Web.HttpUtility.ParseQueryString(builder.Query);
             if (!string.IsNullOrWhiteSpace(category))
             {
-                var query = System.Web.HttpUtility.ParseQueryString(builder.Query);
                 query["category"] = category.Trim();
-                builder.Query = query.ToString();
             }
+            if (!string.IsNullOrWhiteSpace(cadence) && !cadence.Equals("All", StringComparison.OrdinalIgnoreCase))
+            {
+                query["cadence"] = cadence.Trim();
+            }
+            builder.Query = query.ToString();
 
             var response = await _httpClient.GetAsync(builder.Uri, cancellationToken);
             if (!response.IsSuccessStatusCode) return null;
@@ -708,17 +729,23 @@ public class NewsApiClient
     }
 
     /// <summary>
-    /// Fetches a paginated archive of published Weekly News Recap editions.
+    /// Fetches a paginated archive of published Daily and/or Weekly News Recap editions.
     /// </summary>
     public async Task<RecapEditionsPageDto?> GetRecapEditionsAsync(
         int page = 1,
         int pageSize = 12,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? cadence = null)
     {
         try
         {
             var normalizedBaseUrl = NormalizeBaseUrl(BaseUrl);
-            var uri = new Uri(new Uri(normalizedBaseUrl), $"api/v1/recap/editions?page={Math.Max(1, page)}&pageSize={Math.Clamp(pageSize, 1, 50)}");
+            var qs = $"page={Math.Max(1, page)}&pageSize={Math.Clamp(pageSize, 1, 50)}";
+            if (!string.IsNullOrWhiteSpace(cadence) && !cadence.Equals("All", StringComparison.OrdinalIgnoreCase))
+            {
+                qs += $"&cadence={Uri.EscapeDataString(cadence.Trim())}";
+            }
+            var uri = new Uri(new Uri(normalizedBaseUrl), $"api/v1/recap/editions?{qs}");
             var response = await _httpClient.GetAsync(uri, cancellationToken);
             if (!response.IsSuccessStatusCode) return null;
 

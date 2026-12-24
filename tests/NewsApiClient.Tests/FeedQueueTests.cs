@@ -252,4 +252,45 @@ public class FeedQueueTests
         Assert.Equal(5, countWithoutFilter);
         Assert.Equal(2, countWithFilter);
     }
+
+    [Fact]
+    public void EnqueueWithEviction_WithAuthoritativeActiveSponsors_ReplacesStaleAndInjectsAllPlatformSponsor()
+    {
+        var organic = GenerateOrganicStories(20);
+        var staleSponsor = new BriefingItem
+        {
+            Id = "sp-stale",
+            Title = "Paused Old Sponsor",
+            IsSponsored = true,
+            TargetPlatform = "All",
+            PlacementZone = "MainPage_InFeed",
+            TargetPosition = 1
+        };
+        var activeAllPlatformSponsor = new BriefingItem
+        {
+            Id = "sp-active-all",
+            Title = "New All-Platform Campaign",
+            IsSponsored = true,
+            TargetPlatform = "All",
+            PlacementZone = "MainPage_InFeed",
+            TargetPosition = 3,
+            CampaignExpiresAt = DateTime.UtcNow.AddDays(14)
+        };
+
+        var initialFeed = FeedQueueHelper.EnqueueWithEviction(
+            currentFeed: [],
+            incomingStories: [staleSponsor, ..organic],
+            includeAdMobPlaceholders: false);
+
+        Assert.Contains(initialFeed, s => s.Id == "sp-stale");
+
+        var updatedFeed = FeedQueueHelper.EnqueueWithEviction(
+            currentFeed: initialFeed,
+            incomingStories: organic,
+            includeAdMobPlaceholders: false,
+            activeSponsoredStories: [activeAllPlatformSponsor]);
+
+        Assert.DoesNotContain(updatedFeed, s => s.Id == "sp-stale");
+        Assert.Equal("sp-active-all", updatedFeed[2].Id); // Slot #3 = index 2
+    }
 }

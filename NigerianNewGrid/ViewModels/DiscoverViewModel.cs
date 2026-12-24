@@ -34,6 +34,9 @@ public partial class DiscoverViewModel : ObservableObject, IDisposable, IQueryAt
     private List<BriefingItem> _categoryArticles = [];
     private List<BriefingItem> _arrangedCategoryFeed = [];
     private List<BriefingItem> _searchResults = [];
+    private List<BriefingItem> _inFeedSponsors = [];
+    private DateTime _sponsorsLoadedUtc = DateTime.MinValue;
+    private readonly HashSet<string> _trackedSponsorImpressions = new(StringComparer.OrdinalIgnoreCase);
     private List<VideoStoryItem> _trendingVideos = [];
 
     private int _searchPage = 1;
@@ -181,7 +184,8 @@ public partial class DiscoverViewModel : ObservableObject, IDisposable, IQueryAt
             }
 
             var isOnline = Connectivity.Current.NetworkAccess == NetworkAccess.Internet;
-            _arrangedCategoryFeed = FeedSlotPlacementHelper.ArrangeFeed(_categoryArticles, [], includeAdMobPlaceholders: isOnline);
+            var opinionSponsors = await GetEligibleInFeedSponsorsAsync("Opinion");
+            _arrangedCategoryFeed = FeedSlotPlacementHelper.ArrangeFeed(_categoryArticles, opinionSponsors, includeAdMobPlaceholders: isOnline);
             UpdateFeedDisplay(_arrangedCategoryFeed, $"✍️ Editorials & Opinions — Major Outlets ({_categoryArticles.Count})");
             return;
         }
@@ -219,7 +223,8 @@ public partial class DiscoverViewModel : ObservableObject, IDisposable, IQueryAt
             : $"{category} Articles — Past 7 Days ({_categoryArticles.Count})";
 
         var isConnected = Connectivity.Current.NetworkAccess == NetworkAccess.Internet;
-        _arrangedCategoryFeed = FeedSlotPlacementHelper.ArrangeFeed(_categoryArticles, [], includeAdMobPlaceholders: isConnected);
+        var eligibleSponsors = await GetEligibleInFeedSponsorsAsync(category);
+        _arrangedCategoryFeed = FeedSlotPlacementHelper.ArrangeFeed(_categoryArticles, eligibleSponsors, includeAdMobPlaceholders: isConnected);
         UpdateFeedDisplay(_arrangedCategoryFeed, headerTitle);
     }
 
@@ -726,6 +731,72 @@ public partial class DiscoverViewModel : ObservableObject, IDisposable, IQueryAt
 
         IsLoadMoreVisible = _displayedCategoryCount < items.Count || _hasMoreCategoryPages;
         LoadMoreText = "Load More Stories...";
+
+        foreach (var item in initialBatch)
+        {
+            if (item.IsSponsored && !item.IsAdMobPlaceholder && !string.IsNullOrWhiteSpace(item.Id) &&
+                _trackedSponsorImpressions.Add(item.Id))
+            {
+                _ = _apiClient.TrackArticleImpressionAsync(item.Id);
+            }
+        }
+    }
+
+    private async Task<List<BriefingItem>> GetEligibleInFeedSponsorsAsync(string category, CancellationToken ct = default)
+    {
+        // Refresh cached in-feed sponsor pool at most once every 2 minutes
+        if (_inFeedSponsors.Count == 0 || (DateTime.UtcNow - _sponsorsLoadedUtc) > TimeSpan.FromMinutes(2))
+        {
+            try
+            {
+                EnsureApiBaseUrl();
+                var fetched = await _apiClient.GetSponsoredArticlesAsync(
+                    platform: "Mobile",
+                    zone: "MainPage_InFeed",
+                    activeOnly: true,
+                    cancellationToken: ct);
+
+                var active = fetched
+                    .Where(s => s.IsActiveSponsor &&
+                                (string.IsNullOrWhiteSpace(s.TargetPlatform) ||
+                                 s.TargetPlatform.Equals("All", StringComparison.OrdinalIgnoreCase) ||
+                                 s.TargetPlatform.Equals("Mobile", StringComparison.OrdinalIgnoreCase)) &&
+                                (string.IsNullOrWhiteSpace(s.PlacementZone) ||
+                                 s.PlacementZone.Equals("MainPage_InFeed", StringComparison.OrdinalIgnoreCase)))
+                    .ToList();
+
+                if (active.Count > 0 || Connectivity.Current.NetworkAccess == NetworkAccess.Internet)
+                {
+                    _inFeedSponsors = active;
+                    _sponsorsLoadedUtc = DateTime.UtcNow;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Failed to load in-feed sponsors for Discover; falling back to cached sponsors.");
+            }
+
+            if (_inFeedSponsors.Count == 0 && _allItems.Count > 0)
+            {
+                _inFeedSponsors = _allItems
+                    .Where(s => s.IsActiveSponsor &&
+                                (string.IsNullOrWhiteSpace(s.TargetPlatform) ||
+                                 s.TargetPlatform.Equals("All", StringComparison.OrdinalIgnoreCase) ||
+                                 s.TargetPlatform.Equals("Mobile", StringComparison.OrdinalIgnoreCase)) &&
+                                (string.IsNullOrWhiteSpace(s.PlacementZone) ||
+                                 s.PlacementZone.Equals("MainPage_InFeed", StringComparison.OrdinalIgnoreCase)))
+                    .ToList();
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(category) || category.Equals("All", StringComparison.OrdinalIgnoreCase))
+        {
+            return _inFeedSponsors;
+        }
+
+        return _inFeedSponsors
+            .Where(s => string.Equals(s.Category, category, StringComparison.OrdinalIgnoreCase))
+            .ToList();
     }
 
     public void Dispose()

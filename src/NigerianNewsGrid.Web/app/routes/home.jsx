@@ -2,12 +2,12 @@ import React from "react";
 import { useLoaderData } from "react-router";
 import App from "../../src/App";
 import { api } from "../../src/services/api";
-import { buildArticleItemList } from "../utils/seo";
+import { buildRecapAndArticleItemList, safeJsonLd } from "../utils/seo";
 
 export function meta({ data }) {
-  const title = "News Stand NG | Real-Time News Summarized, Direct and Timely";
+  const title = "News Stand NG | Daily & Weekly Nigerian News Recaps & Breaking Headlines";
   const description =
-    "Real-time Nigerian news summarized, direct, and timely. Curated breaking alerts, politics, business, tech, opinion, and video coverage across top national publications.";
+    "Original Mon–Sat Daily digests, Sunday flagship Weekly Nigerian news recaps, editorial cartoons, and real-time breaking politics, business, tech, and sports coverage.";
   const canonicalUrl = "https://newsstand.ng/";
 
   return [
@@ -70,7 +70,8 @@ export async function loader() {
 
 export default function Home() {
   const data = useLoaderData();
-  const homeItemList = buildArticleItemList(data.initialArticles, 1, 20);
+  // Prioritize original Weekly Recap stories ahead of aggregated articles in homepage ItemList
+  const homeItemList = buildRecapAndArticleItemList(data.initialRecap, data.initialArticles, 1, 8, 20);
 
   const organizationStructuredData = {
     "@context": "https://schema.org",
@@ -124,7 +125,7 @@ export default function Home() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationStructuredData).replace(/</g, "\\u003c") }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(organizationStructuredData) }}
       />
       <App initialData={data} />
     </>

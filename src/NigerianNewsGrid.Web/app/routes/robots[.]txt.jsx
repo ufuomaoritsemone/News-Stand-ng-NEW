@@ -15,6 +15,7 @@ export async function loader() {
     "Allow: /api/v1/data",
     "Allow: /api/v1/settings/public",
     "Allow: /api/v1/briefings",
+    "Allow: /api/v1/recap",
     "Disallow: /api/v1/auth/",
     "Disallow: /api/v1/admin/",
     "Disallow: /api/v1/push/",
@@ -28,6 +29,7 @@ export async function loader() {
     "",
     `Sitemap: ${siteUrl}/sitemap.xml`,
     `Sitemap: ${siteUrl}/sitemap-news.xml`,
+    `Sitemap: ${siteUrl}/sitemap-recaps.xml`,
   ].join("\n");
 
   return textResponse(robots, 300);

@@ -314,11 +314,410 @@ public class RecapServiceTests
 
         var sitemap = await service.GetSitemapEntriesAsync();
         Assert.Contains(sitemap, s => s.Slug == recap.Slug && s.StorySlugs.Contains(story.Slug));
+        Assert.Contains(sitemap, s => s.Stories != null && s.Stories.Any(st => st.Slug == story.Slug && st.Headline == story.Headline));
+
+        // Verify story-level backlink resolution for /news/{articleSlug}
+        var backlinks = await service.GetBacklinksAsync(articleSlug: article.Slug);
+        Assert.NotNull(backlinks);
 
         indexNowMock.Verify(
             x => x.EnqueueUrlsAsync(
                 It.Is<IEnumerable<string>>(urls => urls.Any(u => u.EndsWith($"/recap/{recap.Slug}/{story.Slug}"))),
                 It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    [Fact]
+    public async Task GetBacklinksAsync_ResolvesDirectRecapStoryFromArticleSlugAndClusterSlug()
+    {
+        using var db = CreateInMemoryDb();
+        var article = new Article
+        {
+            Id = "art-link-1",
+            Title = "NNPC Reviews Depot Pricing",
+            Slug = "nnpc-reviews-depot-pricing-abc123",
+            Category = "Business",
+            Url = "https://example.com/nnpc-depot",
+            PublishedAt = DateTime.UtcNow.AddDays(-1)
+        };
+        db.Articles.Add(article);
+
+        db.WeeklyRecaps.Add(new WeeklyRecap
+        {
+            Id = "recap-bl-1",
+            WeekKey = "2026-W51",
+            Slug = "nigeria-news-recap-dec-14-20-2026",
+            Title = "Nigeria Weekly News Recap",
+            Status = RecapStatus.Published,
+            PublishedAtUtc = DateTime.UtcNow.AddHours(-5),
+            UpdatedAtUtc = DateTime.UtcNow.AddHours(-2),
+            Items =
+            [
+                new WeeklyRecapItem
+                {
+                    Id = "item-bl-1",
+                    WeeklyRecapId = "recap-bl-1",
+                    Category = "Business",
+                    Rank = 1,
+                    Headline = "What NNPC's Depot Shift Means for Pump Prices",
+                    Slug = "what-nnpcs-depot-shift-means-for-pump-prices",
+                    RecapSummary = "Original breakdown of fuel depot pricing across Nigeria.",
+                    StoryClusterSlug = "nnpc-depot-pricing-shift",
+                    LeadArticleId = article.Id,
+                    LeadArticleSlug = article.Slug,
+                    ComicImageUrl = "/api/v1/recap/comics/nnpc.webp"
+                }
+            ]
+        });
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db);
+
+        var byArticle = await service.GetBacklinksAsync(articleSlug: article.Slug);
+        Assert.Single(byArticle);
+        Assert.Equal("what-nnpcs-depot-shift-means-for-pump-prices", byArticle[0].StorySlug);
+        Assert.Equal("What NNPC's Depot Shift Means for Pump Prices", byArticle[0].StoryHeadline);
+        Assert.Equal("/api/v1/recap/comics/nnpc.webp", byArticle[0].ComicImageUrl);
+
+        var byCluster = await service.GetBacklinksAsync(storyClusterSlug: "nnpc-depot-pricing-shift");
+        Assert.Single(byCluster);
+        Assert.Equal("what-nnpcs-depot-shift-means-for-pump-prices", byCluster[0].StorySlug);
+    }
+
+    [Fact]
+    public async Task GenerateRecapAsync_DailyCadence_UsesDailyKeyAndSlug_AndEnforcesLeanCaps()
+    {
+        using var db = CreateInMemoryDb();
+        // Thursday Dec 24, 2026 18:00 WAT = 17:00 UTC
+        var thursdayUtc = new DateTime(2026, 12, 24, 17, 0, 0, DateTimeKind.Utc);
+
+        var people = new[]
+        {
+            new Topic { Id = "p1", Slug = "bola-tinubu", Name = "Bola Tinubu", Type = TopicType.Person },
+            new Topic { Id = "p2", Slug = "olayemi-cardoso", Name = "Olayemi Cardoso", Type = TopicType.Person },
+            new Topic { Id = "p3", Slug = "aliko-dangote", Name = "Aliko Dangote", Type = TopicType.Person },
+            new Topic { Id = "p4", Slug = "ngozi-okonjo", Name = "Ngozi Okonjo", Type = TopicType.Person },
+            new Topic { Id = "p5", Slug = "mele-kyari", Name = "Mele Kyari", Type = TopicType.Person }
+        };
+        db.Topics.AddRange(people);
+
+        var categories = new[] { "Politics", "Business", "Entertainment", "International", "Technology" };
+        int idx = 0;
+        foreach (var cat in categories)
+        {
+            for (int n = 1; n <= 3; n++)
+            {
+                idx++;
+                var art = new Article
+                {
+                    Id = $"daily-art-{idx}",
+                    Title = $"{cat} headline #{n} breaks across Lagos and Abuja",
+                    Summary = $"Major {cat} update #{n} reported today.",
+                    Category = cat,
+                    Source = $"Outlet {n}",
+                    Url = $"https://example.com/daily/{idx}",
+                    PublishedAt = thursdayUtc.AddHours(-n)
+                };
+                db.Articles.Add(art);
+                db.ArticleTopics.Add(new ArticleTopic { ArticleId = art.Id, TopicId = people[idx % people.Length].Id });
+            }
+        }
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db);
+        var daily = await service.GenerateRecapAsync(new GenerateRecapRequest(
+            WeekEndUtc: thursdayUtc,
+            ForceRegenerate: true,
+            PublishImmediately: false,
+            Cadence: RecapCadence.Daily));
+
+        Assert.Equal(RecapCadence.Daily, daily.Cadence);
+        Assert.Equal("2026-12-24", daily.WeekKey);
+        Assert.Equal("nigeria-daily-news-recap-dec-24-2026", daily.Slug);
+        Assert.Equal(RecapStatus.PendingReview, daily.Status);
+        Assert.NotNull(daily.AutoPublishAtUtc);
+
+        var allItems = daily.Categories.SelectMany(c => c.Items).ToList();
+        Assert.InRange(allItems.Count, 1, 8);
+        Assert.All(daily.Categories, g => Assert.True(g.Items.Count <= 2, $"Category {g.Category} exceeded daily cap of 2."));
+        Assert.True(daily.Personalities.Count <= 3);
+    }
+
+    [Fact]
+    public async Task GenerateRecapAsync_DailyCadence_OnSunday_ThrowsUnlessOverridden()
+    {
+        using var db = CreateInMemoryDb();
+        // Sunday Dec 27, 2026 18:00 WAT = 17:00 UTC
+        var sundayUtc = new DateTime(2026, 12, 27, 17, 0, 0, DateTimeKind.Utc);
+        db.Articles.Add(new Article
+        {
+            Id = "sun-art-1",
+            Title = "Sunday policy brief released in Abuja",
+            Summary = "Quiet Sunday headline.",
+            Category = "Politics",
+            Source = "Punch",
+            Url = "https://example.com/sun-1",
+            PublishedAt = sundayUtc.AddHours(-2)
+        });
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.GenerateRecapAsync(new GenerateRecapRequest(
+                WeekEndUtc: sundayUtc,
+                Cadence: RecapCadence.Daily)));
+
+        // Explicit admin override still works when requested
+        var overridden = await service.GenerateRecapAsync(new GenerateRecapRequest(
+            WeekEndUtc: sundayUtc,
+            Cadence: RecapCadence.Daily,
+            AllowSundayDailyOverride: true));
+        Assert.Equal(RecapCadence.Daily, overridden.Cadence);
+        Assert.Equal("2026-12-27", overridden.WeekKey);
+    }
+
+    [Fact]
+    public async Task GenerateRecapAsync_DailyAntiRepetition_SkipsStagnantCluster_IncludesFreshUpdates()
+    {
+        using var db = CreateInMemoryDb();
+        var wednesdayUtc = new DateTime(2026, 12, 23, 17, 0, 0, DateTimeKind.Utc);
+        var thursdayUtc = new DateTime(2026, 12, 24, 17, 0, 0, DateTimeKind.Utc);
+
+        var stagnantArticle = new Article
+        {
+            Id = "stag-art-1",
+            Title = "Yesterday stagnant policy headline",
+            Summary = "Published yesterday before Wednesday recap.",
+            Category = "Politics",
+            Source = "Punch",
+            Url = "https://example.com/stag-1",
+            PublishedAt = wednesdayUtc.AddHours(-1)
+        };
+        var stagnantCluster = new StoryCluster
+        {
+            Id = "cluster-stagnant",
+            Slug = "stagnant-policy-cluster",
+            Title = "Stagnant Policy Story",
+            SourceCount = 4,
+            ArticleCount = 4,
+            CreatedAt = wednesdayUtc.AddHours(-4),
+            UpdatedAt = thursdayUtc.AddHours(-2) // metadata touched, no new article since Wednesday recap
+        };
+
+        var freshOldArticle = new Article
+        {
+            Id = "fresh-art-old",
+            Title = "Power grid debate starts Wednesday",
+            Summary = "Initial report.",
+            Category = "Business",
+            Source = "BusinessDay",
+            Url = "https://example.com/fresh-old",
+            PublishedAt = wednesdayUtc.AddHours(-2)
+        };
+        var freshNewArticle = new Article
+        {
+            Id = "fresh-art-new",
+            Title = "NERC announces new grid tariff adjustment today",
+            Summary = "Fresh development on Thursday afternoon.",
+            Category = "Business",
+            Source = "Premium Times",
+            Url = "https://example.com/fresh-new",
+            PublishedAt = thursdayUtc.AddHours(-3)
+        };
+        var activeCluster = new StoryCluster
+        {
+            Id = "cluster-active",
+            Slug = "grid-tariff-update",
+            Title = "NERC Grid Tariff Update",
+            SourceCount = 3,
+            ArticleCount = 2,
+            CreatedAt = wednesdayUtc.AddHours(-3),
+            UpdatedAt = thursdayUtc.AddHours(-3)
+        };
+
+        db.Articles.AddRange(stagnantArticle, freshOldArticle, freshNewArticle);
+        db.StoryClusters.AddRange(stagnantCluster, activeCluster);
+        db.StoryClusterArticles.AddRange(
+            new StoryClusterArticle { ClusterId = stagnantCluster.Id, ArticleId = stagnantArticle.Id },
+            new StoryClusterArticle { ClusterId = activeCluster.Id, ArticleId = freshOldArticle.Id },
+            new StoryClusterArticle { ClusterId = activeCluster.Id, ArticleId = freshNewArticle.Id });
+
+        // Seed yesterday's Daily Recap featuring both clusters
+        db.WeeklyRecaps.Add(new WeeklyRecap
+        {
+            Id = "daily-wed",
+            Cadence = RecapCadence.Daily,
+            WeekKey = "2026-12-23",
+            Slug = "nigeria-daily-news-recap-dec-23-2026",
+            Title = "Nigeria Daily News Recap: Dec 23, 2026",
+            WeekStartUtc = wednesdayUtc.AddHours(-24),
+            WeekEndUtc = wednesdayUtc,
+            Status = RecapStatus.Published,
+            PublishedAtUtc = wednesdayUtc,
+            Items =
+            [
+                new WeeklyRecapItem
+                {
+                    Id = "wed-item-1",
+                    WeeklyRecapId = "daily-wed",
+                    Category = "Politics",
+                    Rank = 1,
+                    Headline = "Stagnant Policy Story",
+                    Slug = "stagnant-policy-story",
+                    RecapSummary = "Summary",
+                    StoryClusterId = stagnantCluster.Id,
+                    LeadArticleId = stagnantArticle.Id
+                },
+                new WeeklyRecapItem
+                {
+                    Id = "wed-item-2",
+                    WeeklyRecapId = "daily-wed",
+                    Category = "Business",
+                    Rank = 1,
+                    Headline = "Power Grid Debate",
+                    Slug = "power-grid-debate",
+                    RecapSummary = "Summary",
+                    StoryClusterId = activeCluster.Id,
+                    LeadArticleId = freshOldArticle.Id
+                }
+            ]
+        });
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db);
+        var thursdayDaily = await service.GenerateRecapAsync(new GenerateRecapRequest(
+            WeekEndUtc: thursdayUtc,
+            ForceRegenerate: true,
+            PublishImmediately: true,
+            Cadence: RecapCadence.Daily));
+
+        var items = thursdayDaily.Categories.SelectMany(c => c.Items).ToList();
+        Assert.DoesNotContain(items, i => i.StoryClusterId == stagnantCluster.Id);
+        var activeItem = Assert.Single(items, i => i.StoryClusterId == activeCluster.Id);
+        Assert.True(activeItem.IsMultiWeekThread);
+        Assert.Equal(freshNewArticle.Id, activeItem.LeadArticleId);
+    }
+
+    [Fact]
+    public void RecapBackgroundService_EvaluateScheduledCadence_DailyMonSat_WeeklyOnlyOnSunday()
+    {
+        // Monday 17:00 WAT (before 18:00) -> null
+        Assert.Null(RecapBackgroundService.EvaluateScheduledCadence(new DateTime(2026, 12, 21, 17, 0, 0), dailyEnabled: true));
+        // Monday 18:00 WAT -> Daily
+        Assert.Equal(RecapCadence.Daily, RecapBackgroundService.EvaluateScheduledCadence(new DateTime(2026, 12, 21, 18, 0, 0), dailyEnabled: true));
+        // Saturday 19:00 WAT -> Daily
+        Assert.Equal(RecapCadence.Daily, RecapBackgroundService.EvaluateScheduledCadence(new DateTime(2026, 12, 26, 19, 0, 0), dailyEnabled: true));
+        // Saturday 19:00 WAT when daily disabled -> null
+        Assert.Null(RecapBackgroundService.EvaluateScheduledCadence(new DateTime(2026, 12, 26, 19, 0, 0), dailyEnabled: false));
+        // Sunday 07:00 WAT (before 08:00) -> null
+        Assert.Null(RecapBackgroundService.EvaluateScheduledCadence(new DateTime(2026, 12, 27, 7, 0, 0), dailyEnabled: true));
+        // Sunday 08:00 WAT -> Weekly (never Daily)
+        Assert.Equal(RecapCadence.Weekly, RecapBackgroundService.EvaluateScheduledCadence(new DateTime(2026, 12, 27, 8, 0, 0), dailyEnabled: true));
+        // Sunday 19:00 WAT -> Weekly (still never Daily, even when dailyEnabled is true)
+        Assert.Equal(RecapCadence.Weekly, RecapBackgroundService.EvaluateScheduledCadence(new DateTime(2026, 12, 27, 19, 0, 0), dailyEnabled: true));
+    }
+
+    [Fact]
+    public async Task GetLatestAndEditions_FilterByCadence_AndDailyComicModeLeadOnlyCallsComicOnce()
+    {
+        using var db = CreateInMemoryDb();
+        var thursdayUtc = new DateTime(2026, 12, 24, 17, 0, 0, DateTimeKind.Utc);
+        db.Articles.AddRange(
+            new Article
+            {
+                Id = "c-art-1",
+                Title = "Lead Politics Story for Comic Test",
+                Summary = "Top story",
+                Category = "Politics",
+                Source = "Punch",
+                Url = "https://example.com/c-1",
+                PublishedAt = thursdayUtc.AddHours(-1)
+            },
+            new Article
+            {
+                Id = "c-art-2",
+                Title = "Secondary Business Story for Comic Test",
+                Summary = "Second story",
+                Category = "Business",
+                Source = "BusinessDay",
+                Url = "https://example.com/c-2",
+                PublishedAt = thursdayUtc.AddHours(-2)
+            });
+        db.WeeklyRecaps.Add(new WeeklyRecap
+        {
+            Id = "wk-prior",
+            Cadence = RecapCadence.Weekly,
+            WeekKey = "2026-W51",
+            Slug = "nigeria-news-recap-dec-14-20-2026",
+            Title = "Nigeria Weekly News Recap: Dec 14–20, 2026",
+            WeekStartUtc = thursdayUtc.AddDays(-10),
+            WeekEndUtc = thursdayUtc.AddDays(-4),
+            Status = RecapStatus.Published,
+            PublishedAtUtc = thursdayUtc.AddDays(-4)
+        });
+        await db.SaveChangesAsync();
+
+        var comicMock = new Mock<IRecapComicService>();
+        comicMock.Setup(c => c.IsComicAutoGenerateEnabledAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        comicMock.Setup(c => c.GenerateComicForItemAsync(
+                It.IsAny<WeeklyRecapItem>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ComicGenerationResult(true, "/api/v1/recap/comics/lead.webp", "prompt", "caption", "test-model", false, null));
+
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Recap:GeminiEnabled"] = "true",
+                ["Gemini:ApiKey"] = "test-key",
+                ["Recap:DailyComicMode"] = RecapComicMode.LeadOnly,
+                ["SiteUrl"] = "https://newsstand.ng"
+            })
+            .Build();
+
+        // Gemini returns non-200 so stories fall back deterministically while apiKey remains non-empty for comic pipeline
+        var stubHandler = new StubGeminiHandler((_, _) => new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
+        var httpFactoryMock = new Mock<IHttpClientFactory>();
+        httpFactoryMock.Setup(f => f.CreateClient(It.IsAny<string>()))
+            .Returns(() => new HttpClient(stubHandler, disposeHandler: false));
+
+        var service = new RecapService(
+            db,
+            new SlugService(),
+            config,
+            httpFactoryMock.Object,
+            NullLogger<RecapService>.Instance,
+            comicService: comicMock.Object);
+
+        var daily = await service.GenerateRecapAsync(new GenerateRecapRequest(
+            WeekEndUtc: thursdayUtc,
+            ForceRegenerate: true,
+            PublishImmediately: true,
+            Cadence: RecapCadence.Daily));
+
+        Assert.Equal(2, daily.Categories.SelectMany(c => c.Items).Count());
+        comicMock.Verify(c => c.GenerateComicForItemAsync(
+            It.IsAny<WeeklyRecapItem>(),
+            It.IsAny<string?>(),
+            It.IsAny<string?>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+
+        // Verify cadence filtering on Latest and Editions
+        var latestAny = await service.GetLatestRecapAsync();
+        Assert.Equal(RecapCadence.Daily, latestAny!.Cadence);
+
+        var latestWeekly = await service.GetLatestRecapAsync(cadence: RecapCadence.Weekly);
+        Assert.Equal(RecapCadence.Weekly, latestWeekly!.Cadence);
+        Assert.Equal("2026-W51", latestWeekly.WeekKey);
+
+        var dailyEditions = await service.GetRecapEditionsAsync(cadence: RecapCadence.Daily);
+        Assert.Single(dailyEditions.Editions);
+        Assert.All(dailyEditions.Editions, e => Assert.Equal(RecapCadence.Daily, e.Cadence));
+
+        var weeklyEditions = await service.GetRecapEditionsAsync(cadence: RecapCadence.Weekly);
+        Assert.Single(weeklyEditions.Editions);
+        Assert.All(weeklyEditions.Editions, e => Assert.Equal(RecapCadence.Weekly, e.Cadence));
     }
 }

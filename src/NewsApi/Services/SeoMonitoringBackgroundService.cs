@@ -233,6 +233,45 @@ public class SeoMonitoringBackgroundService(
         string fallbackTitle,
         CancellationToken ct)
     {
+        const string recapMarker = "/recap/";
+        var recapIdx = pageUrl.IndexOf(recapMarker, StringComparison.OrdinalIgnoreCase);
+        if (recapIdx >= 0)
+        {
+            var remainder = pageUrl[(recapIdx + recapMarker.Length)..].Split('?', '#')[0].Trim('/');
+            var parts = remainder.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 1)
+            {
+                var editionSlug = parts[0].ToLowerInvariant();
+                if (parts.Length >= 2)
+                {
+                    var storySlug = parts[1].ToLowerInvariant();
+                    var recapItem = await db.WeeklyRecapItems
+                        .AsNoTracking()
+                        .Where(i => i.WeeklyRecap != null
+                                    && i.WeeklyRecap.Slug.ToLower() == editionSlug
+                                    && (i.Slug.ToLower() == storySlug || i.Id.ToLower() == storySlug))
+                        .Select(i => new { i.Headline, i.Category })
+                        .FirstOrDefaultAsync(ct);
+
+                    if (recapItem is not null)
+                    {
+                        return (recapItem.Headline, recapItem.Category, true);
+                    }
+                }
+
+                var recapEdition = await db.WeeklyRecaps
+                    .AsNoTracking()
+                    .Where(r => r.Slug.ToLower() == editionSlug)
+                    .Select(r => r.Title)
+                    .FirstOrDefaultAsync(ct);
+
+                if (!string.IsNullOrWhiteSpace(recapEdition))
+                {
+                    return (recapEdition, "recap", true);
+                }
+            }
+        }
+
         const string marker = "/news/";
         var idx = pageUrl.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
         if (idx < 0) return (fallbackTitle, "general", false);

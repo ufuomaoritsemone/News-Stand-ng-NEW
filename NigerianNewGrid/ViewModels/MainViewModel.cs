@@ -34,6 +34,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private List<BriefingCategory> _allCategories = [];
     private List<BriefingItem> _arrangedFeed = [];
+    private List<BriefingItem>? _activeInFeedSponsors;
+    private readonly HashSet<string> _trackedImpressionIds = new(StringComparer.OrdinalIgnoreCase);
     private string? _currentFeedLanguage;
     private string? _resolvedApiBaseUrl;
     private CancellationTokenSource? _loadCts;
@@ -89,6 +91,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] public partial bool HasPartnerShelf { get; set; }
 
     public event Action? ScrollToTopRequested;
+    public event Action? SponsoredHeaderChanged;
 
     public MainViewModel(
         NewsApiClient apiClient,
@@ -159,6 +162,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _loadCts.CancelAfter(TimeSpan.FromSeconds(30));
         var ct = _loadCts.Token;
 
+        bool sponsorLoadTriggered = false;
         try
         {
             var language = Preferences.Get(AppPreferenceKeys.PreferredLanguage, "English");
@@ -202,10 +206,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (isPullToRefresh)
             {
                 IsRefreshing = true;
+                lock (_trackedImpressionIds)
+                {
+                    _trackedImpressionIds.Clear();
+                }
             }
 
             var endpoint = await ResolveApiBaseUrlAsync(ct);
             _apiClient.BaseUrl = endpoint;
+
+            // Fetch active sponsored campaigns in parallel with daily briefing so MainPage_InFeed,
+            // HeroSpotlight, and PartnerShelf are ready as soon as possible.
+            sponsorLoadTriggered = true;
+            LoadSponsoredCampaignsAsync(CancellationToken.None).SafeFireAndForget(_logger, "LoadSponsoredCampaigns");
 
             List<BriefingCategory> categories;
             try
@@ -302,10 +315,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
             IsSkeletonVisible = false;
             IsCategoriesVisible = true;
 
-            // Fire video, trending story, sponsored campaign & Naira FX loads as background tasks — never blocks refresh completion.
+            // Fire video, trending story & Naira FX loads as background tasks — never blocks refresh completion.
+            // If sponsor load didn't run (e.g., error before endpoint resolution), trigger it now.
             LoadVideoFeedsAsync(CancellationToken.None).SafeFireAndForget(_logger, "LoadVideoFeeds");
             LoadTrendingStoriesAsync(CancellationToken.None).SafeFireAndForget(_logger, "LoadTrendingStories");
-            LoadSponsoredCampaignsAsync(CancellationToken.None).SafeFireAndForget(_logger, "LoadSponsoredCampaigns");
+            if (!sponsorLoadTriggered)
+            {
+                LoadSponsoredCampaignsAsync(CancellationToken.None).SafeFireAndForget(_logger, "LoadSponsoredCampaigns");
+            }
             LoadNairaFxSummaryAsync(CancellationToken.None).SafeFireAndForget(_logger, "LoadNairaFxSummary");
         }
     }
@@ -523,6 +540,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // The results are marshalled back to the UI thread for collection update.
         var allCategories = _allCategories;
         var currentFeed = _arrangedFeed;
+        var activeSponsors = _activeInFeedSponsors;
         var displayedCount = DisplayedCount;
         var isOnline = Connectivity.Current.NetworkAccess == NetworkAccess.Internet;
 
@@ -536,16 +554,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 currentFeed: currentFeed,
                 incomingStories: rawStories,
                 includeAdMobPlaceholders: isOnline,
-                maxCapacity: MaxFeedCapacity);
+                maxCapacity: MaxFeedCapacity,
+                activeSponsoredStories: activeSponsors);
 
             var totalAvailable = Math.Min(arrangedFeed.Count, MaxFeedCapacity);
             var paginated = arrangedFeed.Take(displayedCount).ToList();
             var groups = BuildDateGroups(paginated);
 
-            // Collect sponsored article IDs for impression tracking
+            // Collect sponsored article IDs for impression tracking (once per session/refresh)
             var sponsoredIds = paginated
                 .Where(s => s.IsSponsored && !s.IsAdMobPlaceholder && !string.IsNullOrWhiteSpace(s.Id))
                 .Select(s => s.Id)
+                .Where(ShouldTrackImpression)
                 .ToList();
 
             MainThread.BeginInvokeOnMainThread(() =>
@@ -607,17 +627,25 @@ public partial class MainViewModel : ObservableObject, IDisposable
             var nextItems = arrangedFeed.Skip(startIndex).Take(targetCount - startIndex).ToList();
             if (nextItems.Count == 0) return;
 
-            // Collect sponsored article IDs for impression tracking
+            // Collect sponsored article IDs for impression tracking (once per session/refresh)
             var sponsoredIds = nextItems
                 .Where(s => s.IsSponsored && !s.IsAdMobPlaceholder && !string.IsNullOrWhiteSpace(s.Id))
                 .Select(s => s.Id)
+                .Where(ShouldTrackImpression)
                 .ToList();
 
             MainThread.BeginInvokeOnMainThread(() =>
             {
+                var anchorDate = DateGroups.LastOrDefault()?.Date ?? DateTime.Today;
                 foreach (var item in nextItems)
                 {
-                    var itemDate = (item.PublishedAt?.ToLocalTime().Date) ?? DateTime.Today;
+                    var itemDate = (item.IsSponsored || item.IsAdMobPlaceholder)
+                        ? anchorDate
+                        : (item.PublishedAt?.ToLocalTime().Date) ?? DateTime.Today;
+                    if (!item.IsSponsored && !item.IsAdMobPlaceholder)
+                    {
+                        anchorDate = itemDate;
+                    }
                     var existingGroup = DateGroups.FirstOrDefault(g => g.Date == itemDate);
 
                     if (existingGroup != null)
@@ -1127,13 +1155,49 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    private bool ShouldTrackImpression(string id)
+    {
+        lock (_trackedImpressionIds)
+        {
+            return _trackedImpressionIds.Add(id);
+        }
+    }
+
     public async Task LoadSponsoredCampaignsAsync(CancellationToken ct = default)
     {
         try
         {
-            var sponsored = await _apiClient.GetSponsoredArticlesAsync(platform: "Mobile", cancellationToken: ct);
-            var hero = sponsored.FirstOrDefault(s => string.Equals(s.PlacementZone, "MainPage_HeroSpotlight", StringComparison.OrdinalIgnoreCase));
-            var shelf = sponsored.Where(s => string.Equals(s.PlacementZone, "MainPage_PartnerShelf", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (string.IsNullOrWhiteSpace(_apiClient.BaseUrl))
+            {
+                _apiClient.BaseUrl = _resolvedApiBaseUrl ?? AppNetworkConstants.GetConfiguredApiBaseUrl();
+            }
+
+            var sponsored = await _apiClient.GetSponsoredArticlesAsync(
+                platform: "Mobile",
+                activeOnly: true,
+                cancellationToken: ct);
+
+            var active = sponsored
+                .Where(s => s.IsActiveSponsor &&
+                            (string.IsNullOrWhiteSpace(s.TargetPlatform) ||
+                             s.TargetPlatform.Equals("All", StringComparison.OrdinalIgnoreCase) ||
+                             s.TargetPlatform.Equals("Mobile", StringComparison.OrdinalIgnoreCase)))
+                .OrderByDescending(s => s.IsPinned)
+                .ThenByDescending(s => s.PriorityWeight)
+                .ThenByDescending(s => s.PublishedAt ?? DateTime.MinValue)
+                .ToList();
+
+            var hero = active.FirstOrDefault(s =>
+                string.Equals(s.PlacementZone, "MainPage_HeroSpotlight", StringComparison.OrdinalIgnoreCase));
+            var shelf = active
+                .Where(s => string.Equals(s.PlacementZone, "MainPage_PartnerShelf", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            var inFeed = active
+                .Where(s => string.IsNullOrWhiteSpace(s.PlacementZone) ||
+                            string.Equals(s.PlacementZone, "MainPage_InFeed", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            _activeInFeedSponsors = inFeed;
 
             MainThread.BeginInvokeOnMainThread(() =>
             {
@@ -1141,15 +1205,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 HasHeroSpotlight = hero != null;
                 PartnerShelfCampaigns = new ObservableCollection<BriefingItem>(shelf);
                 HasPartnerShelf = shelf.Count > 0;
+                SponsoredHeaderChanged?.Invoke();
             });
 
-            if (hero != null && !string.IsNullOrWhiteSpace(hero.Id))
+            // Re-run feed arrangement so MainPage_InFeed sponsored campaigns slot into the active feed immediately
+            if (_allCategories.Count > 0)
+            {
+                RefreshDisplayedStories();
+            }
+
+            if (hero != null && !string.IsNullOrWhiteSpace(hero.Id) && ShouldTrackImpression(hero.Id))
             {
                 _apiClient.TrackArticleImpressionAsync(hero.Id).SafeFireAndForget(_logger, "TrackHeroImpression");
             }
             foreach (var item in shelf)
             {
-                if (!string.IsNullOrWhiteSpace(item.Id))
+                if (!string.IsNullOrWhiteSpace(item.Id) && ShouldTrackImpression(item.Id))
                 {
                     _apiClient.TrackArticleImpressionAsync(item.Id).SafeFireAndForget(_logger, "TrackShelfImpression");
                 }

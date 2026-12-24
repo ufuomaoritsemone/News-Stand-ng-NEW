@@ -62,38 +62,142 @@ public class SeoController(
         {
             case "news":
             {
-                // Google News sitemap standard: articles published within the last 48 hours, non-sponsored only
+                // Google News sitemap standard: rolling 48 hours, non-sponsored only.
+                // Original Weekly News Recap stories published in the last 48h are prioritized first (Priority = 1.0)
+                // ahead of aggregated articles because they represent flagship original analysis.
                 var cutoff = DateTime.UtcNow.AddHours(-48);
+
+                var freshRecaps = await db.WeeklyRecaps
+                    .AsNoTracking()
+                    .Include(r => r.Items)
+                    .Where(r => r.Status == RecapStatus.Published
+                                && !string.IsNullOrEmpty(r.Slug)
+                                && (r.PublishedAtUtc ?? r.GeneratedAtUtc) >= cutoff)
+                    .OrderByDescending(r => r.PublishedAtUtc ?? r.GeneratedAtUtc)
+                    .ToListAsync(ct);
+
+                var recapEntries = new List<SitemapEntryDto>();
+                foreach (var recap in freshRecaps)
+                {
+                    var pubAt = recap.PublishedAtUtc ?? recap.GeneratedAtUtc;
+                    var orderedItems = recap.Items
+                        .OrderBy(i => i.Rank)
+                        .ThenByDescending(i => i.PrevalenceScore)
+                        .ToList();
+
+                    foreach (var item in orderedItems)
+                    {
+                        var storySlug = string.IsNullOrWhiteSpace(item.Slug) ? item.Id : item.Slug;
+                        recapEntries.Add(new SitemapEntryDto
+                        {
+                            Loc = $"/recap/{recap.Slug}/{storySlug}",
+                            LastMod = recap.UpdatedAtUtc,
+                            Title = item.Headline,
+                            PublishedAt = pubAt,
+                            PublicationName = "News Stand NG",
+                            PublicationLanguage = "en",
+                            ChangeFreq = "hourly",
+                            Priority = 1.0
+                        });
+                    }
+                }
+
                 var query = db.Articles
                     .AsNoTracking()
                     .Where(a => !a.IsSponsored && a.PublishedAt >= cutoff && !string.IsNullOrEmpty(a.Slug))
                     .OrderByDescending(a => a.PublishedAt);
 
-                response.TotalCount = await query.CountAsync(ct);
+                var articleTotal = await query.CountAsync(ct);
+                response.TotalCount = recapEntries.Count + articleTotal;
 
-                var items = await query
-                    .Skip((safePage - 1) * safePageSize)
-                    .Take(safePageSize)
-                    .Select(a => new
+                var skip = (safePage - 1) * safePageSize;
+                var pageRecaps = recapEntries.Skip(skip).Take(safePageSize).ToList();
+                var remainingSlots = Math.Max(0, safePageSize - pageRecaps.Count);
+                var articleSkip = Math.Max(0, skip - recapEntries.Count);
+
+                var articleEntries = new List<SitemapEntryDto>();
+                if (remainingSlots > 0)
+                {
+                    var items = await query
+                        .Skip(articleSkip)
+                        .Take(remainingSlots)
+                        .Select(a => new
+                        {
+                            a.Slug,
+                            a.Title,
+                            a.PublishedAt,
+                            a.UpdatedAt
+                        })
+                        .ToListAsync(ct);
+
+                    articleEntries = items.Select(a => new SitemapEntryDto
                     {
-                        a.Slug,
-                        a.Title,
-                        a.PublishedAt,
-                        a.UpdatedAt
-                    })
+                        Loc = $"/news/{a.Slug}",
+                        LastMod = a.UpdatedAt ?? a.PublishedAt,
+                        Title = a.Title,
+                        PublishedAt = a.PublishedAt,
+                        PublicationName = "News Stand NG",
+                        PublicationLanguage = "en",
+                        ChangeFreq = "hourly",
+                        Priority = 0.85
+                    }).ToList();
+                }
+
+                response.Entries = [.. pageRecaps, .. articleEntries];
+                break;
+            }
+
+            case "recaps":
+            {
+                var recaps = await db.WeeklyRecaps
+                    .AsNoTracking()
+                    .Include(r => r.Items)
+                    .Where(r => r.Status == RecapStatus.Published && !string.IsNullOrEmpty(r.Slug))
+                    .OrderByDescending(r => r.PublishedAtUtc ?? r.WeekEndUtc)
                     .ToListAsync(ct);
 
-                response.Entries = items.Select(a => new SitemapEntryDto
+                var allEntries = new List<SitemapEntryDto>();
+                var seenLatestCadences = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int rIdx = 0; rIdx < recaps.Count; rIdx++)
                 {
-                    Loc = $"/news/{a.Slug}",
-                    LastMod = a.UpdatedAt ?? a.PublishedAt,
-                    Title = a.Title,
-                    PublishedAt = a.PublishedAt,
-                    PublicationName = "News Stand NG",
-                    PublicationLanguage = "en",
-                    ChangeFreq = "hourly",
-                    Priority = 0.9
-                }).ToList();
+                    var r = recaps[rIdx];
+                    var cadenceKey = string.IsNullOrWhiteSpace(r.Cadence) ? RecapCadence.Weekly : r.Cadence;
+                    var isLatest = seenLatestCadences.Add(cadenceKey);
+                    var pubAt = r.PublishedAtUtc ?? r.GeneratedAtUtc;
+                    allEntries.Add(new SitemapEntryDto
+                    {
+                        Loc = $"/recap/{r.Slug}",
+                        LastMod = r.UpdatedAtUtc,
+                        Title = r.Title,
+                        PublishedAt = pubAt,
+                        PublicationName = "News Stand NG",
+                        PublicationLanguage = "en",
+                        ChangeFreq = isLatest ? "daily" : "monthly",
+                        Priority = isLatest ? 0.95 : 0.85
+                    });
+
+                    foreach (var item in r.Items.OrderBy(i => i.Rank).ThenByDescending(i => i.PrevalenceScore))
+                    {
+                        var storySlug = string.IsNullOrWhiteSpace(item.Slug) ? item.Id : item.Slug;
+                        allEntries.Add(new SitemapEntryDto
+                        {
+                            Loc = $"/recap/{r.Slug}/{storySlug}",
+                            LastMod = r.UpdatedAtUtc,
+                            Title = item.Headline,
+                            PublishedAt = pubAt,
+                            PublicationName = "News Stand NG",
+                            PublicationLanguage = "en",
+                            ChangeFreq = isLatest ? "daily" : "monthly",
+                            Priority = isLatest ? 0.95 : 0.85
+                        });
+                    }
+                }
+
+                response.TotalCount = allEntries.Count;
+                response.Entries = allEntries
+                    .Skip((safePage - 1) * safePageSize)
+                    .Take(safePageSize)
+                    .ToList();
                 break;
             }
 
@@ -244,7 +348,7 @@ public class SeoController(
                     Error = new ErrorPayload
                     {
                         Code = "INVALID_TYPE",
-                        Message = $"Unknown sitemap type '{type}'. Allowed values: news, articles, topics, categories, sources, stories.",
+                        Message = $"Unknown sitemap type '{type}'. Allowed values: news, recaps, articles, topics, categories, sources, stories.",
                         TraceId = HttpContext.TraceIdentifier
                     }
                 });

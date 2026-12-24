@@ -26,6 +26,7 @@ public interface IArticleIngestionService
     Task<List<ArticleDto>> GetSponsoredArticlesAsync(
         string? platform = null,
         string? zone = null,
+        bool activeOnly = false,
         CancellationToken ct = default);
 
     Task<(Article? Article, string? ValidationError)> CreateSponsoredArticleAsync(

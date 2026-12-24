@@ -79,7 +79,7 @@ export default function MobileBottomNav({ onOpenSearch }) {
         <a
           href="/recap"
           className={`mobile-bottom-tab ${isRecap && !showTrackersSheet ? 'active' : ''}`}
-          aria-label="Weekly News Recap"
+          aria-label="Daily & Weekly News Recaps"
         >
           <FileText size={20} />
           <span className="mobile-tab-label">Recap</span>

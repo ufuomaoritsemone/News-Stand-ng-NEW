@@ -16,10 +16,11 @@ public class RecapController(
     [OutputCache(PolicyName = "PublicRecap")]
     public async Task<ActionResult<WeeklyRecapResponseDto>> GetLatest(
         [FromQuery] string? category = null,
+        [FromQuery] string? cadence = null,
         CancellationToken ct = default)
     {
-        var recap = await recapService.GetLatestRecapAsync(category, ct);
-        if (recap is null) return NotFound(new { message = "No published weekly recap available yet." });
+        var recap = await recapService.GetLatestRecapAsync(category, cadence, ct);
+        if (recap is null) return NotFound(new { message = "No published news recap available yet." });
 
         ApplyEtag(recap);
         return Ok(recap);
@@ -30,9 +31,10 @@ public class RecapController(
     public async Task<ActionResult<RecapEditionsPageDto>> GetEditions(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 12,
+        [FromQuery] string? cadence = null,
         CancellationToken ct = default)
     {
-        var result = await recapService.GetRecapEditionsAsync(page, pageSize, includeUnpublished: false, ct);
+        var result = await recapService.GetRecapEditionsAsync(page, pageSize, includeUnpublished: false, cadence, ct);
         return Ok(result);
     }
 
@@ -49,9 +51,10 @@ public class RecapController(
     public async Task<ActionResult<List<RecapBacklinkDto>>> GetBacklinks(
         [FromQuery] string? storyClusterSlug = null,
         [FromQuery] string? topicSlug = null,
+        [FromQuery] string? articleSlug = null,
         CancellationToken ct = default)
     {
-        var links = await recapService.GetBacklinksAsync(storyClusterSlug, topicSlug, ct);
+        var links = await recapService.GetBacklinksAsync(storyClusterSlug, topicSlug, articleSlug, ct);
         return Ok(links);
     }
 
@@ -102,9 +105,10 @@ public class RecapController(
     public async Task<ActionResult<RecapEditionsPageDto>> GetAdminEditions(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
+        [FromQuery] string? cadence = null,
         CancellationToken ct = default)
     {
-        var result = await recapService.GetRecapEditionsAsync(page, pageSize, includeUnpublished: true, ct);
+        var result = await recapService.GetRecapEditionsAsync(page, pageSize, includeUnpublished: true, cadence, ct);
         return Ok(result);
     }
 
@@ -122,12 +126,19 @@ public class RecapController(
         [FromBody] GenerateRecapRequest? request = null,
         CancellationToken ct = default)
     {
-        var recap = await recapService.GenerateWeeklyRecapAsync(request, ct);
-        if (recap.Status == RecapStatus.Published)
+        try
         {
-            await cacheStore.EvictByTagAsync("recap", ct);
+            var recap = await recapService.GenerateRecapAsync(request, ct);
+            if (recap.Status == RecapStatus.Published)
+            {
+                await cacheStore.EvictByTagAsync("recap", ct);
+            }
+            return Ok(recap);
         }
-        return Ok(recap);
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     [HttpPut("admin/{id}")]

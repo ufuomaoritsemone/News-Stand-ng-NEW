@@ -1,23 +1,29 @@
 @page
 @model AdminDashboard.Pages.RecapsModel
 @{
-    ViewData["Title"] = "Weekly News Recaps | Editorial Desk";
+    ViewData["Title"] = "Daily & Weekly News Recaps | Editorial Desk";
+    var activeCadence = string.IsNullOrWhiteSpace(Model.CadenceFilter) ? "All" : Model.CadenceFilter;
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
     <div>
-        <h2 class="mb-1"><i class="bi bi-journal-richtext me-2 text-primary"></i>Weekly News Recaps</h2>
+        <h2 class="mb-1"><i class="bi bi-journal-richtext me-2 text-primary"></i>Daily &amp; Weekly News Recaps</h2>
         <p class="text-muted mb-0">
-            Review AI-drafted Sunday editions, assign editor bylines (E-E-A-T), and publish original weekly synthesis to Google Search &amp; Discover.
+            Review Mon–Sat Daily digests and Sunday flagship Weekly editions, assign editor bylines (E-E-A-T), and publish original analysis to Google Search &amp; Discover.
         </p>
     </div>
-    <form method="post" asp-page-handler="Generate" class="d-flex align-items-center gap-2">
+    <form method="post" asp-page-handler="Generate" class="d-flex flex-wrap align-items-center gap-2">
+        <input type="hidden" name="cadenceFilter" value="@Model.CadenceFilter" />
         <div class="form-check form-check-inline mb-0">
             <input class="form-check-input" type="checkbox" asp-for="ForceRegenerate" id="forceRegenCheck" />
             <label class="form-check-label small text-muted" for="forceRegenCheck">Force Regenerate</label>
         </div>
-        <button type="submit" class="btn btn-primary">
-            <i class="bi bi-stars me-1"></i>Generate Draft Now
+        <button type="submit" name="cadence" value="Daily" class="btn btn-outline-info"
+                title="@(Model.IsSundayWatNow ? "Sundays are normally Weekly-only; clicking forces a manual Daily override." : "Generate today's Daily News Recap draft")">
+            <i class="bi bi-sun me-1"></i>Generate Daily Draft
+        </button>
+        <button type="submit" name="cadence" value="Weekly" class="btn btn-primary">
+            <i class="bi bi-stars me-1"></i>Generate Weekly Draft
         </button>
     </form>
 </div>
@@ -41,15 +47,20 @@
     <!-- Left Column: Editions Queue -->
     <div class="col-lg-4">
         <div class="card border-0 shadow-sm">
-            <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+            <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <span class="fw-semibold">Editions Queue (@Model.Editions.Count)</span>
-                <span class="badge text-bg-secondary">Sun 6 PM WAT → Mon 6 AM WAT</span>
+                <span class="badge text-bg-secondary">Mon–Sat Daily · Sun Weekly</span>
+            </div>
+            <div class="px-3 py-2 border-bottom d-flex gap-1">
+                <a asp-page="/Recaps" asp-route-cadenceFilter="" class="btn btn-sm @(activeCadence.Equals("All", StringComparison.OrdinalIgnoreCase) ? "btn-primary" : "btn-outline-secondary")">All</a>
+                <a asp-page="/Recaps" asp-route-cadenceFilter="Daily" class="btn btn-sm @(activeCadence.Equals("Daily", StringComparison.OrdinalIgnoreCase) ? "btn-info text-dark" : "btn-outline-secondary")">Daily</a>
+                <a asp-page="/Recaps" asp-route-cadenceFilter="Weekly" class="btn btn-sm @(activeCadence.Equals("Weekly", StringComparison.OrdinalIgnoreCase) ? "btn-primary" : "btn-outline-secondary")">Weekly</a>
             </div>
             <div class="list-group list-group-flush">
                 @if (Model.Editions.Count == 0)
                 {
                     <div class="p-4 text-center text-muted">
-                        No Weekly Recaps generated yet. Click <strong>Generate Draft Now</strong> to create one.
+                        No News Recaps generated yet for this filter. Use <strong>Generate Daily Draft</strong> or <strong>Generate Weekly Draft</strong> above.
                     </div>
                 }
                 else
@@ -57,16 +68,20 @@
                     @foreach (var ed in Model.Editions)
                     {
                         var isSelected = Model.SelectedRecap?.Id == ed.Id;
+                        var isDailyEd = string.Equals(ed.Cadence, "Daily", StringComparison.OrdinalIgnoreCase);
                         var badgeClass = ed.Status switch
                         {
                             "Published" => "text-bg-success",
                             "PendingReview" => "text-bg-warning",
                             _ => "text-bg-secondary"
                         };
-                        <a asp-page="/Recaps" asp-route-id="@ed.Id"
+                        <a asp-page="/Recaps" asp-route-id="@ed.Id" asp-route-cadenceFilter="@Model.CadenceFilter"
                            class="list-group-item list-group-item-action @(isSelected ? "active" : "")">
                             <div class="d-flex justify-content-between align-items-start gap-2">
-                                <div class="fw-semibold">@ed.WeekKey</div>
+                                <div class="d-flex align-items-center gap-1 flex-wrap">
+                                    <span class="badge @(isDailyEd ? "text-bg-info" : "text-bg-primary")">@(isDailyEd ? "Daily" : "Weekly")</span>
+                                    <span class="fw-semibold">@ed.WeekKey</span>
+                                </div>
                                 <span class="badge @badgeClass">@ed.Status</span>
                             </div>
                             <div class="small mt-1 text-truncate">@ed.Title</div>
@@ -101,6 +116,12 @@
                 <div class="card border-0 shadow-sm mb-4">
                     <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <div>
+                            @{
+                                var selectedIsDaily = string.Equals(Model.SelectedRecap.Cadence, "Daily", StringComparison.OrdinalIgnoreCase);
+                            }
+                            <span class="badge @(selectedIsDaily ? "text-bg-info" : "text-bg-primary") me-1">
+                                @(selectedIsDaily ? "Daily" : "Weekly")
+                            </span>
                             <span class="badge @(Model.SelectedRecap.Status == "Published" ? "text-bg-success" : "text-bg-warning") me-2">
                                 @Model.SelectedRecap.Status
                             </span>

@@ -417,6 +417,9 @@ export default function App({ initialData = null, initialCategory = 'All' }) {
     if (initialData?.initialTrendingStories?.length) {
       setTrendingStories(initialData.initialTrendingStories);
     }
+    if (initialData?.initialRecap?.slug) {
+      setLatestRecap(initialData.initialRecap);
+    }
   }, [initialCategory, initialData]);
 
   // Fetch Initial Categories, Sources, Videos, and Sponsored Campaigns
@@ -989,17 +992,20 @@ export default function App({ initialData = null, initialCategory = 'All' }) {
           />
         )}
 
+        {/* Original Weekly News Recap Section (Promoted above Trending & shown on Category hubs) */}
+        {activeCategory !== 'Saved' && !isForum && !isTopVideos && !isNewsVideos && latestRecap && (
+          <NewsRecapSection
+            recap={latestRecap}
+            initialCategory={activeCategory !== 'All' ? activeCategory : 'All'}
+          />
+        )}
+
         {/* Real-time Multi-Source Trending Stories */}
         {activeCategory === 'All' && !isForum && !isTopVideos && !isNewsVideos && effectiveTrendingStories.length > 0 && (
           <TrendingStoriesSection
             stories={effectiveTrendingStories}
             onSelectStory={openArticle}
           />
-        )}
-
-        {/* Original Weekly News Recap Section */}
-        {activeCategory === 'All' && !isForum && !isTopVideos && !isNewsVideos && latestRecap && (
-          <NewsRecapSection recap={latestRecap} />
         )}
 
         {/* Category Filter Pills Bar */}

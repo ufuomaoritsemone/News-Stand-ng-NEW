@@ -89,6 +89,7 @@ export function Layout({ children }) {
             __html: JSON.stringify({
               "@context": "https://schema.org",
               "@type": "NewsMediaOrganization",
+              "@id": "https://newsstand.ng/#organization",
               "name": "News Stand NG",
               "alternateName": "Nigerian News Stand",
               "url": "https://newsstand.ng",

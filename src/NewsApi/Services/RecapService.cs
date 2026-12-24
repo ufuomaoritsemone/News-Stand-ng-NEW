@@ -22,9 +22,13 @@ public partial class RecapService(
     IRecapComicService? comicService = null) : IRecapService
 {
     public const string DefaultEditorialDeskAuthor = "News Stand NG Editorial Desk";
-    private const int DefaultReviewWindowHours = 12;
+    private const int DefaultReviewWindowHours = 4;
+    private const int DefaultDailyReviewWindowHours = 1;
     private const int MaxStoriesPerCategory = 5;
     private const int MaxPersonalities = 8;
+    private const int MaxStoriesPerCategoryDaily = 2;
+    private const int MaxTotalStoriesDaily = 8;
+    private const int MaxPersonalitiesDaily = 3;
     private const double LookbackCosineThreshold = 0.78;
     private const int MaxConcurrentGeminiStoryCalls = 3;
     private const int MaxBodyCharsPerSource = 2000;
@@ -58,6 +62,23 @@ public partial class RecapService(
         return $"{isoYear}-W{isoWeek:D2}";
     }
 
+    public static string ComputeDailyKey(DateTime referenceUtc)
+    {
+        var wat = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(referenceUtc, DateTimeKind.Utc), WatTimeZone);
+        return wat.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    }
+
+    public static string ComputePeriodKey(DateTime referenceUtc, string cadence) =>
+        RecapCadence.Normalize(cadence) == RecapCadence.Daily
+            ? ComputeDailyKey(referenceUtc)
+            : ComputeWeekKey(referenceUtc);
+
+    public static bool IsSundayWat(DateTime referenceUtc)
+    {
+        var wat = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(referenceUtc, DateTimeKind.Utc), WatTimeZone);
+        return wat.DayOfWeek == DayOfWeek.Sunday;
+    }
+
     public string BuildRecapSlug(DateTime weekStartUtc, DateTime weekEndUtc)
     {
         var startWat = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(weekStartUtc, DateTimeKind.Utc), WatTimeZone);
@@ -73,6 +94,14 @@ public partial class RecapService(
         return slugService.GenerateSlug(raw, 120);
     }
 
+    public string BuildDailyRecapSlug(DateTime periodEndUtc)
+    {
+        var endWat = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(periodEndUtc, DateTimeKind.Utc), WatTimeZone);
+        var month = endWat.ToString("MMM", CultureInfo.InvariantCulture).ToLowerInvariant();
+        var raw = $"nigeria-daily-news-recap-{month}-{endWat.Day}-{endWat.Year}";
+        return slugService.GenerateSlug(raw, 120);
+    }
+
     public static string BuildDateRangeLabel(DateTime weekStartUtc, DateTime weekEndUtc)
     {
         var startWat = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(weekStartUtc, DateTimeKind.Utc), WatTimeZone);
@@ -83,13 +112,30 @@ public partial class RecapService(
             : $"{startWat.ToString("MMM d", CultureInfo.InvariantCulture)} – {endWat.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)}";
     }
 
-    public async Task<WeeklyRecapResponseDto?> GetLatestRecapAsync(string? category = null, CancellationToken ct = default)
+    public static string BuildDailyDateLabel(DateTime periodEndUtc)
     {
-        var recap = await db.WeeklyRecaps
+        var endWat = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(periodEndUtc, DateTimeKind.Utc), WatTimeZone);
+        return endWat.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
+    }
+
+    public async Task<WeeklyRecapResponseDto?> GetLatestRecapAsync(
+        string? category = null,
+        string? cadence = null,
+        CancellationToken ct = default)
+    {
+        var normalizedCadence = RecapCadence.NormalizeFilter(cadence);
+        var query = db.WeeklyRecaps
             .AsNoTracking()
             .Include(r => r.Items)
             .Include(r => r.Personalities)
-            .Where(r => r.Status == RecapStatus.Published)
+            .Where(r => r.Status == RecapStatus.Published);
+
+        if (normalizedCadence is not null)
+        {
+            query = query.Where(r => r.Cadence == normalizedCadence);
+        }
+
+        var recap = await query
             .OrderByDescending(r => r.PublishedAtUtc ?? r.WeekEndUtc)
             .FirstOrDefaultAsync(ct);
 
@@ -138,6 +184,8 @@ public partial class RecapService(
         var prev = idx > 0 ? orderedItems[idx - 1] : null;
         var next = idx < orderedItems.Count - 1 ? orderedItems[idx + 1] : null;
 
+        var relatedTopics = await ResolveRelatedIndexableTopicsAsync(item, ct);
+
         return new RecapStoryDetailResponseDto(
             EditionId: recap.Id,
             EditionWeekKey: recap.WeekKey,
@@ -152,7 +200,79 @@ public partial class RecapService(
             EditionUpdatedAtUtc: recap.UpdatedAtUtc,
             Story: MapItemToDto(item),
             PreviousStory: prev is null ? null : new RecapStoryNavLinkDto(ResolveItemSlug(prev), prev.Headline, prev.Category),
-            NextStory: next is null ? null : new RecapStoryNavLinkDto(ResolveItemSlug(next), next.Headline, next.Category));
+            NextStory: next is null ? null : new RecapStoryNavLinkDto(ResolveItemSlug(next), next.Headline, next.Category),
+            RelatedTopics: relatedTopics,
+            Cadence: NormalizeStoredCadence(recap.Cadence));
+    }
+
+    private async Task<List<RecapTopicLinkDto>> ResolveRelatedIndexableTopicsAsync(
+        WeeklyRecapItem item,
+        CancellationToken ct)
+    {
+        var keywords = item.Keywords
+            .Where(k => !string.IsNullOrWhiteSpace(k))
+            .Select(k => k.Trim().ToLowerInvariant())
+            .Distinct()
+            .Take(8)
+            .ToList();
+
+        var articleIds = new List<string>();
+        if (!string.IsNullOrWhiteSpace(item.LeadArticleId))
+        {
+            articleIds.Add(item.LeadArticleId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(item.StoryClusterId))
+        {
+            var clusterArtIds = await db.StoryClusterArticles
+                .AsNoTracking()
+                .Where(ca => ca.ClusterId == item.StoryClusterId)
+                .Select(ca => ca.ArticleId)
+                .Take(10)
+                .ToListAsync(ct);
+            articleIds.AddRange(clusterArtIds);
+        }
+
+        var distinctArticleIds = articleIds.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var topicMatches = new List<RecapTopicLinkDto>();
+
+        if (distinctArticleIds.Count > 0)
+        {
+            var fromArticles = await db.ArticleTopics
+                .AsNoTracking()
+                .Where(at => distinctArticleIds.Contains(at.ArticleId)
+                             && at.Topic != null
+                             && !string.IsNullOrEmpty(at.Topic.Slug)
+                             && at.Topic.ArticleTopics.Count >= Controllers.SeoController.MinTopicArticlesForIndexing)
+                .Select(at => new { at.Topic!.Slug, at.Topic.Name })
+                .Distinct()
+                .Take(6)
+                .ToListAsync(ct);
+
+            topicMatches.AddRange(fromArticles.Select(t => new RecapTopicLinkDto(t.Slug, t.Name)));
+        }
+
+        if (topicMatches.Count < 4 && keywords.Count > 0)
+        {
+            var fromKeywords = await db.Topics
+                .AsNoTracking()
+                .Where(t => !string.IsNullOrEmpty(t.Slug)
+                            && t.ArticleTopics.Count >= Controllers.SeoController.MinTopicArticlesForIndexing
+                            && keywords.Contains(t.Name.ToLower()))
+                .Select(t => new { t.Slug, t.Name })
+                .Take(6)
+                .ToListAsync(ct);
+
+            foreach (var t in fromKeywords)
+            {
+                if (!topicMatches.Any(x => x.Slug.Equals(t.Slug, StringComparison.OrdinalIgnoreCase)))
+                {
+                    topicMatches.Add(new RecapTopicLinkDto(t.Slug, t.Name));
+                }
+            }
+        }
+
+        return topicMatches.Take(6).ToList();
     }
 
     public async Task<WeeklyRecapResponseDto?> GetRecapByIdAdminAsync(string id, CancellationToken ct = default)
@@ -170,15 +290,22 @@ public partial class RecapService(
         int page = 1,
         int pageSize = 12,
         bool includeUnpublished = false,
+        string? cadence = null,
         CancellationToken ct = default)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 50);
 
+        var normalizedCadence = RecapCadence.NormalizeFilter(cadence);
         var query = db.WeeklyRecaps.AsNoTracking().AsQueryable();
         if (!includeUnpublished)
         {
             query = query.Where(r => r.Status == RecapStatus.Published);
+        }
+
+        if (normalizedCadence is not null)
+        {
+            query = query.Where(r => r.Cadence == normalizedCadence);
         }
 
         var totalCount = await query.CountAsync(ct);
@@ -206,7 +333,8 @@ public partial class RecapService(
                 r.Personalities.Count,
                 r.ThumbnailUrl
                     ?? r.Items.OrderBy(i => i.Rank).Select(i => i.ComicImageUrl).FirstOrDefault(u => u != null)
-                    ?? r.Items.OrderBy(i => i.Rank).Select(i => i.ImageUrl).FirstOrDefault(u => u != null)))
+                    ?? r.Items.OrderBy(i => i.Rank).Select(i => i.ImageUrl).FirstOrDefault(u => u != null),
+                string.IsNullOrWhiteSpace(r.Cadence) ? RecapCadence.Weekly : r.Cadence))
             .ToListAsync(ct);
 
         var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
@@ -222,83 +350,268 @@ public partial class RecapService(
             .OrderByDescending(r => r.PublishedAtUtc ?? r.WeekEndUtc)
             .ToListAsync(ct);
 
-        return recaps.Select(r => new RecapSitemapEntryDto(
-            r.Slug,
-            r.Title,
-            r.PublishedAtUtc ?? r.GeneratedAtUtc,
-            r.UpdatedAtUtc,
-            OrderRecapItems(r.Items)
-                .Select(ResolveItemSlug)
-                .Where(s => !string.IsNullOrWhiteSpace(s))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList())).ToList();
+        return recaps.Select(r =>
+        {
+            var orderedItems = OrderRecapItems(r.Items);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var stories = new List<RecapSitemapStoryDto>();
+
+            foreach (var item in orderedItems)
+            {
+                var storySlug = ResolveItemSlug(item);
+                if (string.IsNullOrWhiteSpace(storySlug) || !seen.Add(storySlug)) continue;
+
+                stories.Add(new RecapSitemapStoryDto(
+                    Slug: storySlug,
+                    Headline: item.Headline,
+                    Category: item.Category,
+                    PublishedAtUtc: r.PublishedAtUtc ?? item.PublishedAtUtc,
+                    ImageUrl: item.ComicImageUrl ?? item.ImageUrl,
+                    Caption: item.ComicCaption ?? item.Headline));
+            }
+
+            var thumb = r.ThumbnailUrl
+                ?? orderedItems.Select(i => i.ComicImageUrl).FirstOrDefault(u => !string.IsNullOrWhiteSpace(u))
+                ?? orderedItems.Select(i => i.ImageUrl).FirstOrDefault(u => !string.IsNullOrWhiteSpace(u));
+
+            return new RecapSitemapEntryDto(
+                r.Slug,
+                r.Title,
+                r.PublishedAtUtc ?? r.GeneratedAtUtc,
+                r.UpdatedAtUtc,
+                stories.Select(s => s.Slug).ToList(),
+                thumb,
+                stories,
+                NormalizeStoredCadence(r.Cadence));
+        }).ToList();
     }
 
     public async Task<List<RecapBacklinkDto>> GetBacklinksAsync(
         string? storyClusterSlug = null,
         string? topicSlug = null,
+        string? articleSlug = null,
         CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(storyClusterSlug) && string.IsNullOrWhiteSpace(topicSlug))
+        if (string.IsNullOrWhiteSpace(storyClusterSlug)
+            && string.IsNullOrWhiteSpace(topicSlug)
+            && string.IsNullOrWhiteSpace(articleSlug))
         {
             return [];
         }
 
-        var query = db.WeeklyRecaps
+        var publishedRecaps = db.WeeklyRecaps
             .AsNoTracking()
+            .Include(r => r.Items)
+            .Include(r => r.Personalities)
             .Where(r => r.Status == RecapStatus.Published);
+
+        if (!string.IsNullOrWhiteSpace(articleSlug))
+        {
+            var aSlug = articleSlug.Trim().ToLowerInvariant();
+            var article = await db.Articles
+                .AsNoTracking()
+                .Where(a => a.Slug != null && a.Slug.ToLower() == aSlug)
+                .Select(a => new { a.Id, a.Slug })
+                .FirstOrDefaultAsync(ct);
+
+            var clusterIds = article is not null
+                ? await db.StoryClusterArticles
+                    .AsNoTracking()
+                    .Where(ca => ca.ArticleId == article.Id)
+                    .Select(ca => ca.ClusterId)
+                    .ToListAsync(ct)
+                : [];
+
+            var recaps = await publishedRecaps
+                .Where(r => r.Items.Any(i =>
+                    (i.LeadArticleSlug != null && i.LeadArticleSlug.ToLower() == aSlug)
+                    || (article != null && i.LeadArticleId == article.Id)
+                    || (clusterIds.Count > 0 && i.StoryClusterId != null && clusterIds.Contains(i.StoryClusterId))))
+                .OrderByDescending(r => r.WeekEndUtc)
+                .Take(3)
+                .ToListAsync(ct);
+
+            return recaps.Select(r =>
+            {
+                var match = OrderRecapItems(r.Items).FirstOrDefault(i =>
+                    (i.LeadArticleSlug != null && i.LeadArticleSlug.Equals(aSlug, StringComparison.OrdinalIgnoreCase))
+                    || (article != null && string.Equals(i.LeadArticleId, article.Id, StringComparison.OrdinalIgnoreCase))
+                    || (clusterIds.Count > 0 && i.StoryClusterId != null && clusterIds.Contains(i.StoryClusterId)));
+
+                return new RecapBacklinkDto(
+                    r.Slug,
+                    r.Title,
+                    r.WeekKey,
+                    r.WeekStartUtc,
+                    r.WeekEndUtc,
+                    match is not null ? ResolveItemSlug(match) : null,
+                    match?.Headline,
+                    match?.RecapSummary,
+                    match?.Category,
+                    match?.ComicImageUrl ?? match?.ImageUrl,
+                    NormalizeStoredCadence(r.Cadence));
+            }).ToList();
+        }
 
         if (!string.IsNullOrWhiteSpace(storyClusterSlug))
         {
             var s = storyClusterSlug.Trim().ToLowerInvariant();
-            query = query.Where(r => r.Items.Any(i => i.StoryClusterSlug != null && i.StoryClusterSlug.ToLower() == s));
-        }
-        else if (!string.IsNullOrWhiteSpace(topicSlug))
-        {
-            var t = topicSlug.Trim().ToLowerInvariant();
-            query = query.Where(r => r.Personalities.Any(p => p.TopicSlug != null && p.TopicSlug.ToLower() == t));
+            var recaps = await publishedRecaps
+                .Where(r => r.Items.Any(i => i.StoryClusterSlug != null && i.StoryClusterSlug.ToLower() == s))
+                .OrderByDescending(r => r.WeekEndUtc)
+                .Take(4)
+                .ToListAsync(ct);
+
+            return recaps.Select(r =>
+            {
+                var match = OrderRecapItems(r.Items).FirstOrDefault(i =>
+                    i.StoryClusterSlug != null && i.StoryClusterSlug.Equals(s, StringComparison.OrdinalIgnoreCase));
+
+                return new RecapBacklinkDto(
+                    r.Slug,
+                    r.Title,
+                    r.WeekKey,
+                    r.WeekStartUtc,
+                    r.WeekEndUtc,
+                    match is not null ? ResolveItemSlug(match) : null,
+                    match?.Headline,
+                    match?.RecapSummary,
+                    match?.Category,
+                    match?.ComicImageUrl ?? match?.ImageUrl,
+                    NormalizeStoredCadence(r.Cadence));
+            }).ToList();
         }
 
-        return await query
+        var t = topicSlug!.Trim().ToLowerInvariant();
+        var topicInfo = await db.Topics
+            .AsNoTracking()
+            .Where(tp => tp.Slug != null && tp.Slug.ToLower() == t)
+            .Select(tp => new { tp.Id, tp.Name })
+            .FirstOrDefaultAsync(ct);
+
+        var topicNameLower = topicInfo?.Name?.Trim().ToLowerInvariant();
+        var recentRecaps = await publishedRecaps
             .OrderByDescending(r => r.WeekEndUtc)
-            .Take(4)
-            .Select(r => new RecapBacklinkDto(r.Slug, r.Title, r.WeekKey, r.WeekStartUtc, r.WeekEndUtc))
+            .Take(12)
             .ToListAsync(ct);
+
+        var topicBacklinks = new List<RecapBacklinkDto>();
+        foreach (var r in recentRecaps)
+        {
+            var hasPersonality = r.Personalities.Any(p =>
+                p.TopicSlug != null && p.TopicSlug.Equals(t, StringComparison.OrdinalIgnoreCase));
+
+            var matchingItem = !string.IsNullOrWhiteSpace(topicNameLower)
+                ? OrderRecapItems(r.Items).FirstOrDefault(i =>
+                    i.Keywords.Any(k => k.Equals(topicNameLower, StringComparison.OrdinalIgnoreCase))
+                    || i.Headline.Contains(topicNameLower, StringComparison.OrdinalIgnoreCase))
+                : null;
+
+            if (!hasPersonality && matchingItem is null) continue;
+
+            topicBacklinks.Add(new RecapBacklinkDto(
+                r.Slug,
+                r.Title,
+                r.WeekKey,
+                r.WeekStartUtc,
+                r.WeekEndUtc,
+                matchingItem is not null ? ResolveItemSlug(matchingItem) : null,
+                matchingItem?.Headline,
+                matchingItem?.RecapSummary,
+                matchingItem?.Category,
+                matchingItem?.ComicImageUrl ?? matchingItem?.ImageUrl,
+                NormalizeStoredCadence(r.Cadence)));
+
+            if (topicBacklinks.Count >= 4) break;
+        }
+
+        return topicBacklinks;
     }
 
-    public async Task<bool> HasRecapForWeekAsync(string weekKey, CancellationToken ct = default)
-        => await db.WeeklyRecaps.AsNoTracking().AnyAsync(r => r.WeekKey == weekKey, ct);
+    public async Task<bool> HasRecapForPeriodAsync(string periodKey, CancellationToken ct = default)
+        => await db.WeeklyRecaps.AsNoTracking().AnyAsync(r => r.WeekKey == periodKey, ct);
+
+    public Task<bool> HasRecapForWeekAsync(string weekKey, CancellationToken ct = default)
+        => HasRecapForPeriodAsync(weekKey, ct);
 
     public async Task<bool> HasAnyRecapAsync(CancellationToken ct = default)
         => await db.WeeklyRecaps.AsNoTracking().AnyAsync(ct);
 
-    public async Task<WeeklyRecapResponseDto> GenerateWeeklyRecapAsync(
+    public Task<WeeklyRecapResponseDto> GenerateWeeklyRecapAsync(
+        GenerateRecapRequest? request = null,
+        CancellationToken ct = default)
+    {
+        var weeklyRequest = request is null
+            ? new GenerateRecapRequest(Cadence: RecapCadence.Weekly)
+            : request with { Cadence = RecapCadence.Weekly };
+        return GenerateRecapAsync(weeklyRequest, ct);
+    }
+
+    public async Task<WeeklyRecapResponseDto> GenerateRecapAsync(
         GenerateRecapRequest? request = null,
         CancellationToken ct = default)
     {
         var nowUtc = DateTime.UtcNow;
-        var weekEndUtc = request?.WeekEndUtc.HasValue == true
+        var cadence = RecapCadence.Normalize(request?.Cadence);
+        var isDaily = cadence == RecapCadence.Daily;
+
+        var periodEndUtc = request?.WeekEndUtc.HasValue == true
             ? DateTime.SpecifyKind(request.WeekEndUtc.Value, DateTimeKind.Utc)
             : nowUtc;
-        var weekStartUtc = weekEndUtc.AddDays(-7);
-        var lookbackStartUtc = weekEndUtc.AddDays(-14);
 
-        var weekKey = ComputeWeekKey(weekEndUtc);
+        if (isDaily && IsSundayWat(periodEndUtc) && request?.AllowSundayDailyOverride != true)
+        {
+            throw new InvalidOperationException(
+                "Daily Recaps run Monday through Saturday only. Sundays are reserved for the Weekly News Recap.");
+        }
+
+        var periodStartUtc = isDaily ? periodEndUtc.AddHours(-24) : periodEndUtc.AddDays(-7);
+        var lookbackStartUtc = isDaily ? periodEndUtc.AddDays(-7) : periodEndUtc.AddDays(-14);
+
+        var periodKey = ComputePeriodKey(periodEndUtc, cadence);
         var existing = await db.WeeklyRecaps
             .Include(r => r.Items)
             .Include(r => r.Personalities)
-            .FirstOrDefaultAsync(r => r.WeekKey == weekKey, ct);
+            .FirstOrDefaultAsync(r => r.WeekKey == periodKey, ct);
 
         if (existing is not null && request?.ForceRegenerate != true)
         {
             return MapToDto(existing, null);
         }
 
-        // ── Stage 1: Retrieval & 14-Day Thread Matching ───────────────────────
-        var weekStartOffset = new DateTimeOffset(weekStartUtc, TimeSpan.Zero);
+        // ── Anti-Repetition Context for Daily Recaps (last 2 daily editions) ──
+        var recentDailyClusterIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var recentDailyArticleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        DateTime? lastDailyEndUtc = null;
+
+        if (isDaily)
+        {
+            var priorDailies = await db.WeeklyRecaps
+                .AsNoTracking()
+                .Include(r => r.Items)
+                .Where(r => r.Cadence == RecapCadence.Daily && r.WeekKey != periodKey && r.WeekEndUtc <= periodEndUtc)
+                .OrderByDescending(r => r.WeekEndUtc)
+                .Take(2)
+                .ToListAsync(ct);
+
+            lastDailyEndUtc = priorDailies.FirstOrDefault()?.WeekEndUtc;
+            foreach (var prior in priorDailies)
+            {
+                foreach (var priorItem in prior.Items)
+                {
+                    if (!string.IsNullOrWhiteSpace(priorItem.StoryClusterId))
+                        recentDailyClusterIds.Add(priorItem.StoryClusterId);
+                    if (!string.IsNullOrWhiteSpace(priorItem.LeadArticleId))
+                        recentDailyArticleIds.Add(priorItem.LeadArticleId);
+                }
+            }
+        }
+
+        // ── Stage 1: Retrieval & Multi-Day/Multi-Week Thread Matching ─────────
+        var periodStartOffset = new DateTimeOffset(periodStartUtc, TimeSpan.Zero);
         var engagementByArticle = await db.UserEvents
             .AsNoTracking()
-            .Where(e => e.OccurredAt >= weekStartOffset && e.ArticleId != null)
+            .Where(e => e.OccurredAt >= periodStartOffset && e.ArticleId != null)
             .GroupBy(e => e.ArticleId!)
             .Select(g => new { ArticleId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.ArticleId, x => x.Count, ct);
@@ -308,18 +621,18 @@ public partial class RecapService(
             .Include(a => a.Enrichment)
             .Include(a => a.ArticleTopics).ThenInclude(at => at.Topic)
             .Include(a => a.Embedding)
-            .Where(a => a.PublishedAt >= lookbackStartUtc && a.PublishedAt <= weekEndUtc && !a.IsSponsored)
+            .Where(a => a.PublishedAt >= lookbackStartUtc && a.PublishedAt <= periodEndUtc && !a.IsSponsored)
             .OrderByDescending(a => a.PublishedAt)
             .Take(800)
             .ToListAsync(ct);
 
-        var currentWeekArticles = recentArticles.Where(a => a.PublishedAt >= weekStartUtc).ToList();
-        var priorWeekArticles = recentArticles.Where(a => a.PublishedAt < weekStartUtc).ToList();
+        var currentPeriodArticles = recentArticles.Where(a => a.PublishedAt >= periodStartUtc).ToList();
+        var priorLookbackArticles = recentArticles.Where(a => a.PublishedAt < periodStartUtc).ToList();
 
         var recentClusters = await db.StoryClusters
             .AsNoTracking()
             .Include(c => c.ClusterArticles)
-            .Where(c => c.UpdatedAt >= weekStartUtc && c.CreatedAt <= weekEndUtc)
+            .Where(c => c.UpdatedAt >= periodStartUtc && c.CreatedAt <= periodEndUtc)
             .OrderByDescending(c => c.SourceCount)
             .ThenByDescending(c => c.ArticleCount)
             .Take(200)
@@ -329,47 +642,64 @@ public partial class RecapService(
 
         var candidates = BuildStoryCandidates(
             recentClusters,
-            currentWeekArticles,
-            priorWeekArticles,
+            currentPeriodArticles,
+            priorLookbackArticles,
             articlesById,
             engagementByArticle,
-            weekStartUtc,
-            weekEndUtc);
+            periodStartUtc,
+            periodEndUtc,
+            isDaily,
+            recentDailyClusterIds,
+            recentDailyArticleIds,
+            lastDailyEndUtc);
 
-        var selectedByCategory = SelectStoriesByCategory(candidates);
+        var selectedByCategory = isDaily
+            ? SelectDailyStoriesByCategory(candidates)
+            : SelectStoriesByCategory(candidates);
 
         // ── Stage 2: Prominent Personalities Extraction ───────────────────────
         var personalityCandidates = ExtractProminentPersonalities(
-            currentWeekArticles,
+            currentPeriodArticles,
             recentClusters,
-            engagementByArticle);
+            engagementByArticle,
+            maxPersonalities: isDaily ? MaxPersonalitiesDaily : MaxPersonalities);
 
         // ── Stage 3: Per-Story Gemini Storytelling + Edition Synthesis ────────
-        var dateRangeLabel = BuildDateRangeLabel(weekStartUtc, weekEndUtc);
+        var periodLabel = isDaily
+            ? BuildDailyDateLabel(periodEndUtc)
+            : BuildDateRangeLabel(periodStartUtc, periodEndUtc);
         var geminiEnabled = await IsRecapGeminiEnabledAsync(ct);
         var apiKey = geminiEnabled ? await ResolveGeminiApiKeyAsync(ct) : null;
         var model = await ResolveGeminiModelAsync(ct);
 
         var storyNarratives = await SynthesizeAllStoriesWithGeminiAsync(
-            dateRangeLabel,
+            periodLabel,
             selectedByCategory,
             apiKey,
             model,
+            isDaily,
             ct);
 
         var editionSynthesis = await SynthesizeEditionIntroAndPersonalitiesAsync(
-            dateRangeLabel,
+            periodLabel,
             selectedByCategory,
             storyNarratives,
             personalityCandidates,
             apiKey,
             model,
+            isDaily,
             ct);
 
-        // ── Persist WeeklyRecap ───────────────────────────────────────────────
-        var reviewWindowHours = await GetReviewWindowHoursAsync(ct);
-        var autoPublishAtUtc = nowUtc.AddHours(reviewWindowHours);
-        var slug = existing?.Slug ?? await EnsureUniqueSlugAsync(BuildRecapSlug(weekStartUtc, weekEndUtc), ct);
+        // ── Persist News Recap Edition ────────────────────────────────────────
+        var reviewWindowHours = isDaily
+            ? await GetDailyReviewWindowHoursAsync(ct)
+            : await GetReviewWindowHoursAsync(ct);
+        var publishNow = request?.PublishImmediately == true || reviewWindowHours == 0;
+        var autoPublishAtUtc = publishNow ? (DateTime?)null : nowUtc.AddHours(reviewWindowHours);
+        var baseSlug = isDaily
+            ? BuildDailyRecapSlug(periodEndUtc)
+            : BuildRecapSlug(periodStartUtc, periodEndUtc);
+        var slug = existing?.Slug ?? await EnsureUniqueSlugAsync(baseSlug, ct);
 
         WeeklyRecap recap;
         if (existing is not null)
@@ -377,13 +707,15 @@ public partial class RecapService(
             db.WeeklyRecapItems.RemoveRange(existing.Items);
             db.WeeklyRecapPersonalities.RemoveRange(existing.Personalities);
             recap = existing;
+            recap.Cadence = cadence;
         }
         else
         {
             recap = new WeeklyRecap
             {
                 Id = Guid.NewGuid().ToString("N"),
-                WeekKey = weekKey,
+                Cadence = cadence,
+                WeekKey = periodKey,
                 Slug = slug
             };
             db.WeeklyRecaps.Add(recap);
@@ -391,16 +723,16 @@ public partial class RecapService(
 
         recap.Title = TrimToLength(editionSynthesis.Title, 200);
         recap.MetaDescription = TrimToLength(editionSynthesis.MetaDescription, 320);
-        recap.WeekStartUtc = weekStartUtc;
-        recap.WeekEndUtc = weekEndUtc;
+        recap.WeekStartUtc = periodStartUtc;
+        recap.WeekEndUtc = periodEndUtc;
         recap.EditorialIntro = editionSynthesis.EditorialIntro;
         recap.AuthorName = string.IsNullOrWhiteSpace(recap.AuthorName) ? DefaultEditorialDeskAuthor : recap.AuthorName;
         recap.AuthorRole ??= "Editorial Team";
         recap.GeneratedAtUtc = nowUtc;
         recap.UpdatedAtUtc = nowUtc;
-        recap.AutoPublishAtUtc = request?.PublishImmediately == true ? null : autoPublishAtUtc;
-        recap.Status = request?.PublishImmediately == true ? RecapStatus.Published : RecapStatus.PendingReview;
-        if (request?.PublishImmediately == true)
+        recap.AutoPublishAtUtc = autoPublishAtUtc;
+        recap.Status = publishNow ? RecapStatus.Published : RecapStatus.PendingReview;
+        if (publishNow)
         {
             recap.PublishedAtUtc ??= nowUtc;
             recap.IsAutoPublished = true;
@@ -478,39 +810,59 @@ public partial class RecapService(
         recap.Items = items;
         recap.Personalities = personalities;
 
-        // Auto-generate Newspaper Editorial Comics for the edition when enabled and Gemini key is configured
+        // Auto-generate Newspaper Editorial Comics when enabled and Gemini key is configured.
+        // Weekly honors Recap:ComicAutoGenerate (all stories); Daily honors Recap:DailyComicMode (LeadOnly | All | None).
         if (comicService is not null && !string.IsNullOrWhiteSpace(apiKey) && await comicService.IsComicAutoGenerateEnabledAsync(ct))
         {
-            using var comicThrottle = new SemaphoreSlim(2, 2);
-            var comicTasks = items.Select(async item =>
+            List<WeeklyRecapItem> comicTargets;
+            if (isDaily)
             {
-                await comicThrottle.WaitAsync(ct);
-                try
+                var dailyComicMode = await GetDailyComicModeAsync(ct);
+                comicTargets = dailyComicMode switch
                 {
-                    var res = await comicService.GenerateComicForItemAsync(item, ct: ct);
-                    item.ComicPrompt = res.ComicPrompt;
-                    item.ComicCaption = res.ComicCaption;
-                    if (res.Success && !string.IsNullOrWhiteSpace(res.ComicImageUrl))
-                    {
-                        item.ComicImageUrl = res.ComicImageUrl;
-                        item.ComicStatus = RecapComicStatus.Ready;
-                    }
-                    else
-                    {
-                        item.ComicStatus = RecapComicStatus.Failed;
-                    }
-                }
-                finally
+                    RecapComicMode.None => [],
+                    RecapComicMode.All => items,
+                    _ => items.OrderByDescending(i => i.PrevalenceScore).Take(1).ToList()
+                };
+            }
+            else
+            {
+                comicTargets = items;
+            }
+
+            if (comicTargets.Count > 0)
+            {
+                using var comicThrottle = new SemaphoreSlim(2, 2);
+                var comicTasks = comicTargets.Select(async item =>
                 {
-                    comicThrottle.Release();
-                }
-            });
-            await Task.WhenAll(comicTasks);
+                    await comicThrottle.WaitAsync(ct);
+                    try
+                    {
+                        var res = await comicService.GenerateComicForItemAsync(item, ct: ct);
+                        item.ComicPrompt = res.ComicPrompt;
+                        item.ComicCaption = res.ComicCaption;
+                        if (res.Success && !string.IsNullOrWhiteSpace(res.ComicImageUrl))
+                        {
+                            item.ComicImageUrl = res.ComicImageUrl;
+                            item.ComicStatus = RecapComicStatus.Ready;
+                        }
+                        else
+                        {
+                            item.ComicStatus = RecapComicStatus.Failed;
+                        }
+                    }
+                    finally
+                    {
+                        comicThrottle.Release();
+                    }
+                });
+                await Task.WhenAll(comicTasks);
+            }
         }
 
         recap.ThumbnailUrl = items.Select(i => i.ComicImageUrl).FirstOrDefault(u => !string.IsNullOrWhiteSpace(u))
             ?? items.Select(i => i.ImageUrl).FirstOrDefault(u => !string.IsNullOrWhiteSpace(u));
-        recap.ScriptText = BuildFullScript(recap.Title, recap.EditorialIntro, items, personalities);
+        recap.ScriptText = BuildFullScript(recap.Title, recap.EditorialIntro, items, personalities, isDaily);
 
         await db.SaveChangesAsync(ct);
 
@@ -520,7 +872,8 @@ public partial class RecapService(
         }
 
         logger.LogInformation(
-            "Generated WeeklyRecap {WeekKey} ({Slug}) with {ItemCount} stories ({GeminiCount} via Gemini) and {PersonalityCount} personalities. Status={Status}",
+            "Generated {Cadence} Recap {PeriodKey} ({Slug}) with {ItemCount} stories ({GeminiCount} via Gemini) and {PersonalityCount} personalities. Status={Status}",
+            recap.Cadence,
             recap.WeekKey,
             recap.Slug,
             items.Count,
@@ -614,8 +967,11 @@ public partial class RecapService(
             Keywords: keywords,
             RichSourceContext: sourceContext);
 
-        var dateRangeLabel = BuildDateRangeLabel(recap.WeekStartUtc, recap.WeekEndUtc);
-        var rewritten = await SynthesizeSingleStoryWithGeminiAsync(dateRangeLabel, candidate, apiKey, model, ct);
+        var isDailyRecap = NormalizeStoredCadence(recap.Cadence) == RecapCadence.Daily;
+        var periodLabel = isDailyRecap
+            ? BuildDailyDateLabel(recap.WeekEndUtc)
+            : BuildDateRangeLabel(recap.WeekStartUtc, recap.WeekEndUtc);
+        var rewritten = await SynthesizeSingleStoryWithGeminiAsync(periodLabel, candidate, apiKey, model, isDailyRecap, ct);
 
         item.Headline = TrimToLength(rewritten.Headline ?? item.Headline, 300);
         item.RecapSummary = rewritten.RecapSummary ?? item.RecapSummary;
@@ -637,7 +993,12 @@ public partial class RecapService(
             item.Slug = EnsureUniqueStorySlug(item.Headline, otherSlugs);
         }
 
-        recap.ScriptText = BuildFullScript(recap.Title, recap.EditorialIntro, recap.Items.ToList(), recap.Personalities.ToList());
+        recap.ScriptText = BuildFullScript(
+            recap.Title,
+            recap.EditorialIntro,
+            recap.Items.ToList(),
+            recap.Personalities.ToList(),
+            NormalizeStoredCadence(recap.Cadence) == RecapCadence.Daily);
         recap.UpdatedAtUtc = DateTime.UtcNow;
 
         await db.SaveChangesAsync(ct);
@@ -698,6 +1059,12 @@ public partial class RecapService(
 
         recap.UpdatedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
+
+        if (recap.Status == RecapStatus.Published && item.ComicStatus == RecapComicStatus.Ready)
+        {
+            await NotifyIndexNowAsync(recap, ct);
+        }
+
         return MapItemToDto(item);
     }
 
@@ -769,6 +1136,12 @@ public partial class RecapService(
         recap.UpdatedAtUtc = DateTime.UtcNow;
 
         await db.SaveChangesAsync(ct);
+
+        if (recap.Status == RecapStatus.Published && generated > 0)
+        {
+            await NotifyIndexNowAsync(recap, ct);
+        }
+
         return new GenerateAllComicsResponseDto(generated, failed, skipped);
     }
 
@@ -844,7 +1217,12 @@ public partial class RecapService(
             }
         }
 
-        recap.ScriptText = BuildFullScript(recap.Title, recap.EditorialIntro, recap.Items.ToList(), recap.Personalities.ToList());
+        recap.ScriptText = BuildFullScript(
+            recap.Title,
+            recap.EditorialIntro,
+            recap.Items.ToList(),
+            recap.Personalities.ToList(),
+            NormalizeStoredCadence(recap.Cadence) == RecapCadence.Daily);
         recap.UpdatedAtUtc = DateTime.UtcNow;
 
         await db.SaveChangesAsync(ct);
@@ -964,12 +1342,16 @@ public partial class RecapService(
 
     private List<StoryCandidate> BuildStoryCandidates(
         List<StoryCluster> clusters,
-        List<Article> currentWeekArticles,
-        List<Article> priorWeekArticles,
+        List<Article> currentPeriodArticles,
+        List<Article> priorLookbackArticles,
         Dictionary<string, Article> articlesById,
         Dictionary<string, int> engagementByArticle,
-        DateTime weekStartUtc,
-        DateTime weekEndUtc)
+        DateTime periodStartUtc,
+        DateTime periodEndUtc,
+        bool isDaily,
+        HashSet<string> recentDailyClusterIds,
+        HashSet<string> recentDailyArticleIds,
+        DateTime? lastDailyEndUtc)
     {
         var candidates = new List<StoryCandidate>();
         var coveredArticleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -985,36 +1367,58 @@ public partial class RecapService(
 
             if (clusterArticles.Count == 0) continue;
 
-            var thisWeek = clusterArticles.Where(a => a.PublishedAt >= weekStartUtc).ToList();
-            if (thisWeek.Count == 0) continue;
+            var thisPeriod = clusterArticles.Where(a => a.PublishedAt >= periodStartUtc).ToList();
+            if (thisPeriod.Count == 0) continue;
 
-            foreach (var a in thisWeek) coveredArticleIds.Add(a.Id);
+            var appearedInRecentDaily = isDaily && recentDailyClusterIds.Contains(cluster.Id);
+            if (appearedInRecentDaily)
+            {
+                // Anti-repetition delta guard: only resurface a recently featured cluster if it has
+                // genuinely new reporting since the last Daily Recap (and not the same lead article).
+                var freshSinceLastDaily = thisPeriod.Where(a =>
+                    !recentDailyArticleIds.Contains(a.Id)
+                    && (!lastDailyEndUtc.HasValue || (a.PublishedAt ?? DateTime.MinValue) > lastDailyEndUtc.Value))
+                    .ToList();
 
-            var lead = thisWeek.First();
+                if (freshSinceLastDaily.Count == 0)
+                {
+                    foreach (var a in thisPeriod) coveredArticleIds.Add(a.Id);
+                    continue;
+                }
+
+                thisPeriod = freshSinceLastDaily;
+            }
+
+            foreach (var a in thisPeriod) coveredArticleIds.Add(a.Id);
+
+            var lead = thisPeriod.First();
             var category = NormalizeCategoryBucket(
-                thisWeek.GroupBy(a => a.Category ?? "General")
+                thisPeriod.GroupBy(a => a.Category ?? "General")
                     .OrderByDescending(g => g.Count())
                     .Select(g => g.Key)
                     .FirstOrDefault() ?? "General");
 
-            var engagement = thisWeek.Sum(a => engagementByArticle.GetValueOrDefault(a.Id));
-            var recencyHours = Math.Max(1.0, (weekEndUtc - (lead.PublishedAt ?? weekEndUtc)).TotalHours);
-            var recencyBonus = Math.Max(0, 4.0 - (recencyHours / 48.0));
+            var engagement = thisPeriod.Sum(a => engagementByArticle.GetValueOrDefault(a.Id));
+            var recencyHours = Math.Max(1.0, (periodEndUtc - (lead.PublishedAt ?? periodEndUtc)).TotalHours);
+            var recencyBonus = Math.Max(0, 4.0 - (recencyHours / (isDaily ? 8.0 : 48.0)));
             var score = (cluster.SourceCount * 3.0) + (cluster.ArticleCount * 1.5) + (engagement * 0.25) + recencyBonus;
 
-            var priorMatches = FindPriorWeekMatches(clusterArticles, priorWeekArticles, weekStartUtc);
+            var priorMatches = FindPriorWeekMatches(clusterArticles, priorLookbackArticles, periodStartUtc);
             candidates.Add(CreateCandidate(
                 key: $"cluster:{cluster.Id}",
                 category: category,
                 headline: cluster.Title,
                 cluster: cluster,
-                thisWeekArticles: thisWeek,
+                thisPeriodArticles: thisPeriod,
                 priorMatches: priorMatches,
-                score: score));
+                score: score,
+                isDaily: isDaily,
+                forceContinuingThread: appearedInRecentDaily));
         }
 
-        var unclustered = currentWeekArticles
+        var unclustered = currentPeriodArticles
             .Where(a => !coveredArticleIds.Contains(a.Id))
+            .Where(a => !isDaily || !recentDailyArticleIds.Contains(a.Id))
             .OrderByDescending(a => engagementByArticle.GetValueOrDefault(a.Id))
             .ThenByDescending(a => a.PublishedAt)
             .Take(80);
@@ -1023,18 +1427,20 @@ public partial class RecapService(
         {
             var category = NormalizeCategoryBucket(article.Category ?? "General");
             var engagement = engagementByArticle.GetValueOrDefault(article.Id);
-            var recencyHours = Math.Max(1.0, (weekEndUtc - (article.PublishedAt ?? weekEndUtc)).TotalHours);
-            var score = 2.0 + (engagement * 0.25) + Math.Max(0, 3.0 - (recencyHours / 48.0));
+            var recencyHours = Math.Max(1.0, (periodEndUtc - (article.PublishedAt ?? periodEndUtc)).TotalHours);
+            var score = 2.0 + (engagement * 0.25) + Math.Max(0, 3.0 - (recencyHours / (isDaily ? 8.0 : 48.0)));
 
-            var priorMatches = FindPriorWeekMatches([article], priorWeekArticles, weekStartUtc);
+            var priorMatches = FindPriorWeekMatches([article], priorLookbackArticles, periodStartUtc);
             candidates.Add(CreateCandidate(
                 key: $"article:{article.Id}",
                 category: category,
                 headline: article.Title,
                 cluster: null,
-                thisWeekArticles: [article],
+                thisPeriodArticles: [article],
                 priorMatches: priorMatches,
-                score: score));
+                score: score,
+                isDaily: isDaily,
+                forceContinuingThread: false));
         }
 
         return candidates;
@@ -1096,42 +1502,45 @@ public partial class RecapService(
         string category,
         string headline,
         StoryCluster? cluster,
-        List<Article> thisWeekArticles,
+        List<Article> thisPeriodArticles,
         List<Article> priorMatches,
-        double score)
+        double score,
+        bool isDaily,
+        bool forceContinuingThread)
     {
-        var lead = thisWeekArticles.First();
-        var sources = thisWeekArticles
+        var lead = thisPeriodArticles.First();
+        var sources = thisPeriodArticles
             .Select(a => a.Source)
             .Where(s => !string.IsNullOrWhiteSpace(s))
             .Select(s => s!)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var isMultiWeek = priorMatches.Count > 0;
-        var threadStarted = isMultiWeek
+        var isContinuingThread = forceContinuingThread || priorMatches.Count > 0;
+        var threadStarted = priorMatches.Count > 0
             ? priorMatches.Min(a => a.PublishedAt ?? DateTime.UtcNow)
-            : thisWeekArticles.Min(a => a.PublishedAt ?? DateTime.UtcNow);
+            : thisPeriodArticles.Min(a => a.PublishedAt ?? DateTime.UtcNow);
 
-        var enrichment = thisWeekArticles.Select(a => a.Enrichment).FirstOrDefault(e => e is not null);
+        var enrichment = thisPeriodArticles.Select(a => a.Enrichment).FirstOrDefault(e => e is not null);
         var fullSummary = enrichment?.FullSummary;
 
-        var originContext = isMultiWeek
+        var originContext = priorMatches.Count > 0
             ? $"This thread first emerged around {(priorMatches.First().PublishedAt ?? threadStarted):MMM d} when {priorMatches.First().Source} reported: {BuildCleanExcerpt(priorMatches.First())}"
             : null;
 
-        var weeklyDev = !string.IsNullOrWhiteSpace(fullSummary?.ExecutiveOverview)
+        var periodDev = !string.IsNullOrWhiteSpace(fullSummary?.ExecutiveOverview)
             ? fullSummary.ExecutiveOverview
             : !string.IsNullOrWhiteSpace(cluster?.Summary)
                 ? cluster.Summary!
                 : BuildCleanExcerpt(lead);
 
+        var nextHorizon = isDaily ? "the coming days" : "the coming week";
         var currentOutcome = !string.IsNullOrWhiteSpace(fullSummary?.OutlookOrNextSteps)
             ? fullSummary.OutlookOrNextSteps
-            : $"Covered across {Math.Max(1, sources.Count)} {(sources.Count == 1 ? "outlet" : "outlets")} ({string.Join(", ", sources.Take(3))}), with developments continuing into the coming week.";
+            : $"Covered across {Math.Max(1, sources.Count)} {(sources.Count == 1 ? "outlet" : "outlets")} ({string.Join(", ", sources.Take(3))}), with developments continuing into {nextHorizon}.";
 
         var timeline = new List<RecapTimelineStepDto>();
-        if (isMultiWeek)
+        if (priorMatches.Count > 0)
         {
             var firstPrior = priorMatches.First();
             timeline.Add(new RecapTimelineStepDto(
@@ -1140,7 +1549,7 @@ public partial class RecapService(
                 firstPrior.Source));
         }
 
-        foreach (var a in thisWeekArticles.OrderBy(x => x.PublishedAt).Take(3))
+        foreach (var a in thisPeriodArticles.OrderBy(x => x.PublishedAt).Take(3))
         {
             timeline.Add(new RecapTimelineStepDto(
                 (a.PublishedAt ?? DateTime.UtcNow).ToString("MMM d", CultureInfo.InvariantCulture),
@@ -1148,11 +1557,11 @@ public partial class RecapService(
                 a.Source));
         }
 
-        var recapSummary = isMultiWeek
-            ? $"{originContext} This week: {weeklyDev}"
-            : weeklyDev;
+        var recapSummary = !string.IsNullOrWhiteSpace(originContext)
+            ? $"{originContext} {(isDaily ? "Today" : "This week")}: {periodDev}"
+            : periodDev;
 
-        var fallbackBodyParts = new List<string> { weeklyDev };
+        var fallbackBodyParts = new List<string> { periodDev };
         if (!string.IsNullOrWhiteSpace(originContext)) fallbackBodyParts.Add(originContext);
         if (fullSummary?.ContextAndBackground is { Count: > 0 })
         {
@@ -1161,8 +1570,8 @@ public partial class RecapService(
         fallbackBodyParts.Add(currentOutcome);
         var fallbackStoryBody = string.Join("\n\n", fallbackBodyParts.Where(p => !string.IsNullOrWhiteSpace(p)));
 
-        var keywords = ExtractStoryKeywords(thisWeekArticles.Concat(priorMatches), category, headline);
-        var richSourceContext = BuildRichSourceContext(thisWeekArticles, priorMatches);
+        var keywords = ExtractStoryKeywords(thisPeriodArticles.Concat(priorMatches), category, headline);
+        var richSourceContext = BuildRichSourceContext(thisPeriodArticles, priorMatches, isDaily);
 
         return new StoryCandidate(
             Key: key,
@@ -1170,21 +1579,21 @@ public partial class RecapService(
             Headline: headline,
             FallbackSummary: TrimToLength(recapSummary, 900),
             FallbackStoryBody: fallbackStoryBody,
-            IsMultiWeekThread: isMultiWeek,
+            IsMultiWeekThread: isContinuingThread,
             ThreadStartedAtUtc: threadStarted,
             OriginContext: originContext,
-            WeeklyDevelopment: TrimToLength(weeklyDev, 600),
+            WeeklyDevelopment: TrimToLength(periodDev, 600),
             CurrentOutcome: TrimToLength(currentOutcome, 500),
             TimelineSteps: timeline,
             FallbackScriptSegment: TrimToLength($"{headline}. {recapSummary} {currentOutcome}", 900),
             SourceCount: cluster?.SourceCount ?? Math.Max(1, sources.Count),
-            ArticleCount: cluster?.ArticleCount ?? thisWeekArticles.Count,
+            ArticleCount: cluster?.ArticleCount ?? thisPeriodArticles.Count,
             PrevalenceScore: score,
             StoryClusterId: cluster?.Id,
             StoryClusterSlug: cluster?.Slug,
             LeadArticleId: lead.Id,
             LeadArticleSlug: lead.Slug,
-            ImageUrl: cluster?.ImageUrl ?? thisWeekArticles.Select(a => a.ImageUrl).FirstOrDefault(u => !string.IsNullOrWhiteSpace(u)),
+            ImageUrl: cluster?.ImageUrl ?? thisPeriodArticles.Select(a => a.ImageUrl).FirstOrDefault(u => !string.IsNullOrWhiteSpace(u)),
             PublishedAtUtc: lead.PublishedAt ?? DateTime.UtcNow,
             Sources: sources,
             Keywords: keywords,
@@ -1241,7 +1650,7 @@ public partial class RecapService(
         return keywords.Take(10).ToList();
     }
 
-    private static string BuildRichSourceContext(List<Article> thisWeekArticles, List<Article> priorMatches)
+    private static string BuildRichSourceContext(List<Article> currentArticles, List<Article> priorMatches, bool isDaily = false)
     {
         var sb = new StringBuilder();
 
@@ -1293,8 +1702,8 @@ public partial class RecapService(
             sb.AppendLine();
         }
 
-        foreach (var a in thisWeekArticles.Take(4)) AppendArticle(a, "THIS WEEK");
-        foreach (var p in priorMatches.Take(2)) AppendArticle(p, "PRIOR WEEK (14-DAY LOOKBACK)");
+        foreach (var a in currentArticles.Take(4)) AppendArticle(a, isDaily ? "TODAY (24H)" : "THIS WEEK");
+        foreach (var p in priorMatches.Take(2)) AppendArticle(p, isDaily ? "PRIOR CONTEXT (7-DAY LOOKBACK)" : "PRIOR WEEK (14-DAY LOOKBACK)");
 
         return sb.ToString().Trim();
     }
@@ -1325,12 +1734,55 @@ public partial class RecapService(
         return result;
     }
 
+    /// <summary>
+    /// Selects a lean, high-signal set of Daily Recap stories: at most 2 per category bucket
+    /// and capped globally at 8 top stories so quiet beats are never padded.
+    /// </summary>
+    private static Dictionary<string, List<StoryCandidate>> SelectDailyStoriesByCategory(List<StoryCandidate> candidates)
+    {
+        var perBucketPool = new List<StoryCandidate>();
+
+        foreach (var cat in CoreCategories)
+        {
+            perBucketPool.AddRange(candidates
+                .Where(c => c.Category.Equals(cat, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(c => c.PrevalenceScore)
+                .Take(MaxStoriesPerCategoryDaily));
+        }
+
+        perBucketPool.AddRange(candidates
+            .Where(c => !CoreCategories.Contains(c.Category, StringComparer.OrdinalIgnoreCase))
+            .OrderByDescending(c => c.PrevalenceScore)
+            .Take(MaxStoriesPerCategoryDaily));
+
+        var topOverall = perBucketPool
+            .OrderByDescending(c => c.PrevalenceScore)
+            .Take(MaxTotalStoriesDaily)
+            .ToList();
+
+        var result = new Dictionary<string, List<StoryCandidate>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var cat in CoreCategories.Append("Other"))
+        {
+            var bucket = topOverall
+                .Where(c => cat == "Other"
+                    ? !CoreCategories.Contains(c.Category, StringComparer.OrdinalIgnoreCase)
+                    : c.Category.Equals(cat, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(c => c.PrevalenceScore)
+                .ToList();
+
+            if (bucket.Count > 0) result[cat] = bucket;
+        }
+
+        return result;
+    }
+
     // ── Stage 2 Helpers: Prominent Personalities ─────────────────────────────
 
     private List<PersonalityCandidate> ExtractProminentPersonalities(
-        List<Article> currentWeekArticles,
+        List<Article> currentPeriodArticles,
         List<StoryCluster> clusters,
-        Dictionary<string, int> engagementByArticle)
+        Dictionary<string, int> engagementByArticle,
+        int maxPersonalities = MaxPersonalities)
     {
         var articleToCluster = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var c in clusters)
@@ -1343,7 +1795,7 @@ public partial class RecapService(
 
         var grouped = new Dictionary<string, PersonalityAccumulator>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var article in currentWeekArticles)
+        foreach (var article in currentPeriodArticles)
         {
             var personTopics = article.ArticleTopics
                 .Where(at => at.Topic is not null && at.Topic.Type == TopicType.Person)
@@ -1362,9 +1814,9 @@ public partial class RecapService(
             }
         }
 
-        if (grouped.Count < 5)
+        if (grouped.Count < Math.Min(5, maxPersonalities))
         {
-            foreach (var article in currentWeekArticles)
+            foreach (var article in currentPeriodArticles)
             {
                 var figures = article.Enrichment?.FullSummary?.KeyFiguresAndEntities;
                 if (figures is null) continue;
@@ -1386,7 +1838,7 @@ public partial class RecapService(
 
         return grouped.Values
             .OrderByDescending(a => (a.ClusterIds.Count * 4.0) + (a.Sources.Count * 2.5) + a.Articles.Count + (a.Engagement * 0.2))
-            .Take(MaxPersonalities)
+            .Take(maxPersonalities)
             .Select(a =>
             {
                 var ordered = a.Articles.OrderBy(x => x.PublishedAt).ToList();
@@ -1422,10 +1874,11 @@ public partial class RecapService(
     // ── Stage 3 Helpers: Per-Story Gemini Storytelling + Search Grounding ────
 
     private async Task<Dictionary<string, SynthesizedStory>> SynthesizeAllStoriesWithGeminiAsync(
-        string dateRangeLabel,
+        string periodLabel,
         Dictionary<string, List<StoryCandidate>> selectedByCategory,
         string? apiKey,
         string model,
+        bool isDaily,
         CancellationToken ct)
     {
         var allCandidates = selectedByCategory.Values.SelectMany(v => v).ToList();
@@ -1442,7 +1895,7 @@ public partial class RecapService(
             await throttle.WaitAsync(ct);
             try
             {
-                var story = await SynthesizeSingleStoryWithGeminiAsync(dateRangeLabel, candidate, apiKey, model, ct);
+                var story = await SynthesizeSingleStoryWithGeminiAsync(periodLabel, candidate, apiKey, model, isDaily, ct);
                 results[candidate.Key] = story;
             }
             finally
@@ -1456,10 +1909,11 @@ public partial class RecapService(
     }
 
     private async Task<SynthesizedStory> SynthesizeSingleStoryWithGeminiAsync(
-        string dateRangeLabel,
+        string periodLabel,
         StoryCandidate candidate,
         string? apiKey,
         string model,
+        bool isDaily,
         CancellationToken ct)
     {
         var fallback = new SynthesizedStory(
@@ -1477,7 +1931,7 @@ public partial class RecapService(
             return fallback;
         }
 
-        var prompt = BuildPerStoryPrompt(dateRangeLabel, candidate);
+        var prompt = BuildPerStoryPrompt(periodLabel, candidate, isDaily);
 
         // Attempt 1: With Google Search Grounding (strictly anchored to story keywords)
         var groundedText = await CallGeminiRawAsync(
@@ -1516,35 +1970,68 @@ public partial class RecapService(
         return fallback;
     }
 
-    private static string BuildPerStoryPrompt(string dateRangeLabel, StoryCandidate c)
+    private static string BuildPerStoryPrompt(string periodLabel, StoryCandidate c, bool isDaily = false)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("You are a senior magazine feature editor at News Stand NG writing an original Weekly News Recap story.");
-        sb.AppendLine($"Edition Week: {dateRangeLabel} | Category: {c.Category} | Multi-Week Thread: {c.IsMultiWeekThread}");
-        sb.AppendLine($"STRICT TOPICAL KEYWORDS: {string.Join(", ", c.Keywords)}");
-        sb.AppendLine();
-        sb.AppendLine("EDITORIAL & GROUNDING RULES:");
-        sb.AppendLine("1. Craft a UNIQUE, compelling, original storytelling headline (60-95 chars). NEVER copy-paste any publisher's headline verbatim.");
-        sb.AppendLine("2. Write a rich, original magazine-style narrative `storyBody` of 3 to 4 paragraphs (~200-300 words total, paragraphs separated by \\n\\n):");
-        sb.AppendLine("   - Paragraph 1: Engaging narrative hook & what shifted this week.");
-        sb.AppendLine("   - Paragraph 2: Deeper context & 14-day backstory (how the story developed across outlets).");
-        sb.AppendLine("   - Paragraph 3: Human, economic, or national stakes for Nigerians, with natural inline attribution to the reporting outlets.");
-        sb.AppendLine("   - Paragraph 4: Where it stands now and what to watch next.");
-        sb.AppendLine("3. You may use Google Search grounding to verify facts and strengthen context ONLY while strictly adhering to the STRICT TOPICAL KEYWORDS above.");
-        sb.AppendLine("4. NEVER plagiarize or copy sentences verbatim from the source reporting. NEVER fabricate quotes or unverified statistics.");
-        sb.AppendLine();
-        sb.AppendLine("Return ONLY valid JSON (no markdown fences) matching this exact schema:");
-        sb.AppendLine("""
+        if (isDaily)
         {
-          "headline": "Unique original storytelling headline",
-          "recapSummary": "Crisp 2-sentence executive deck/teaser for cards",
-          "storyBody": "Paragraph 1...\n\nParagraph 2...\n\nParagraph 3...\n\nParagraph 4...",
-          "originContext": "1 sentence on how this story started (or null if single-week)",
-          "weeklyDevelopment": "1-2 sentences on the key development this week",
-          "currentOutcome": "1 sentence on where things stand now",
-          "scriptSegment": "Conversational 3-4 sentence broadcast narration script"
+            sb.AppendLine("You are a senior newsroom editor at News Stand NG writing a crisp, original Daily News Recap story.");
+            sb.AppendLine($"Edition Date: {periodLabel} | Category: {c.Category} | Continuing Multi-Day Thread: {c.IsMultiWeekThread}");
+            sb.AppendLine($"STRICT TOPICAL KEYWORDS: {string.Join(", ", c.Keywords)}");
+            sb.AppendLine();
+            sb.AppendLine("EDITORIAL & GROUNDING RULES:");
+            sb.AppendLine("1. Craft a UNIQUE, compelling, search-friendly original headline (55-85 chars). Front-load the main entity or topic. NEVER copy-paste any publisher's headline verbatim.");
+            sb.AppendLine("2. Write a crisp `recapSummary` (120-155 chars, complete sentence) suitable for SEO meta descriptions and social cards.");
+            sb.AppendLine("3. Write a tight, original daily digest `storyBody` of 220 to 320 words with 1 to 2 concise Markdown `## ` subheadings (paragraphs and headings separated by \\n\\n):");
+            sb.AppendLine("   - Opening lead paragraph (no heading): Exactly what changed or broke today, attributing Nigerian outlets naturally inline.");
+            sb.AppendLine("   - `## What Changed Today` (or topical heading): Concrete context & stakes — if this is a continuing thread, focus on today's material delta rather than repeating earlier days.");
+            sb.AppendLine("   - `## What to Watch Next`: Immediate next step, reaction, or upcoming decision.");
+            sb.AppendLine("4. You may use Google Search grounding to verify facts ONLY while strictly adhering to the STRICT TOPICAL KEYWORDS above.");
+            sb.AppendLine("5. NEVER pad with filler, NEVER plagiarize or copy sentences verbatim from source reporting, and NEVER fabricate quotes or statistics.");
+            sb.AppendLine();
+            sb.AppendLine("Return ONLY valid JSON (no markdown fences) matching this exact schema:");
+            sb.AppendLine("""
+            {
+              "headline": "Unique original daily headline (55-85 chars)",
+              "recapSummary": "Crisp 120-155 character teaser for SEO meta description and cards.",
+              "storyBody": "Opening lead paragraph...\n\n## What Changed Today\n\nContext and delta paragraph...\n\n## What to Watch Next\n\nImmediate outlook paragraph...",
+              "originContext": "1 sentence on prior context if continuing thread (or null if breaking today)",
+              "weeklyDevelopment": "1-2 sentences on today's key development",
+              "currentOutcome": "1 sentence on where things stand tonight",
+              "scriptSegment": "Conversational 2-3 sentence daily evening broadcast narration script"
+            }
+            """);
         }
-        """);
+        else
+        {
+            sb.AppendLine("You are a senior magazine feature editor at News Stand NG writing an original Weekly News Recap story.");
+            sb.AppendLine($"Edition Week: {periodLabel} | Category: {c.Category} | Multi-Week Thread: {c.IsMultiWeekThread}");
+            sb.AppendLine($"STRICT TOPICAL KEYWORDS: {string.Join(", ", c.Keywords)}");
+            sb.AppendLine();
+            sb.AppendLine("EDITORIAL & GROUNDING RULES:");
+            sb.AppendLine("1. Craft a UNIQUE, compelling, search-friendly original storytelling headline (55-85 chars). Front-load the main entity or topic. NEVER copy-paste any publisher's headline verbatim.");
+            sb.AppendLine("2. Write a crisp `recapSummary` (120-155 chars, complete sentence) suitable for SEO meta descriptions and social cards.");
+            sb.AppendLine("3. Write an in-depth, original magazine-style narrative `storyBody` of 450 to 600 words with 2 to 3 concise Markdown `## ` subheadings (paragraphs and headings separated by \\n\\n):");
+            sb.AppendLine("   - Opening lead paragraph (no heading): Compelling narrative hook & exactly what shifted this week.");
+            sb.AppendLine("   - `## The Backstory` (or specific topical heading): Deeper 14-day continuity & how coverage evolved across Nigerian outlets, attributing sources naturally inline.");
+            sb.AppendLine("   - `## Why It Matters`: Concrete economic, political, or everyday stakes for Nigerians.");
+            sb.AppendLine("   - `## What to Watch Next`: Where the story stands now, upcoming deadlines, decisions, or catalysts.");
+            sb.AppendLine("4. You may use Google Search grounding to verify facts and strengthen context ONLY while strictly adhering to the STRICT TOPICAL KEYWORDS above.");
+            sb.AppendLine("5. NEVER pad with generic filler, NEVER plagiarize or copy sentences verbatim from source reporting, and NEVER fabricate quotes or unverified statistics.");
+            sb.AppendLine();
+            sb.AppendLine("Return ONLY valid JSON (no markdown fences) matching this exact schema:");
+            sb.AppendLine("""
+            {
+              "headline": "Unique original storytelling headline (55-85 chars)",
+              "recapSummary": "Crisp 120-155 character executive deck/teaser for SEO meta description and cards.",
+              "storyBody": "Opening hook paragraph...\n\n## The Backstory\n\nContext paragraph...\n\n## Why It Matters\n\nStakes paragraph...\n\n## What to Watch Next\n\nOutlook paragraph...",
+              "originContext": "1 sentence on how this story started (or null if single-week)",
+              "weeklyDevelopment": "1-2 sentences on the key development this week",
+              "currentOutcome": "1 sentence on where things stand now",
+              "scriptSegment": "Conversational 3-4 sentence broadcast narration script"
+            }
+            """);
+        }
         sb.AppendLine();
         sb.AppendLine("SOURCE REPORTING CONTEXT:");
         sb.AppendLine(c.RichSourceContext);
@@ -1585,34 +2072,37 @@ public partial class RecapService(
     }
 
     private async Task<EditionSynthesisResult> SynthesizeEditionIntroAndPersonalitiesAsync(
-        string dateRangeLabel,
+        string periodLabel,
         Dictionary<string, List<StoryCandidate>> selectedByCategory,
         Dictionary<string, SynthesizedStory> storyNarratives,
         List<PersonalityCandidate> personalities,
         string? apiKey,
         string model,
+        bool isDaily,
         CancellationToken ct)
     {
-        var fallback = BuildDeterministicEditionSynthesis(dateRangeLabel, selectedByCategory, personalities);
+        var fallback = BuildDeterministicEditionSynthesis(periodLabel, selectedByCategory, personalities, isDaily);
         if (string.IsNullOrWhiteSpace(apiKey) || (selectedByCategory.Count == 0 && personalities.Count == 0))
         {
             return fallback;
         }
 
         var sb = new StringBuilder();
-        sb.AppendLine("You are the senior editor at News Stand NG writing the Weekly News Recap edition intro and Prominent Personalities spotlights.");
-        sb.AppendLine($"Edition Week: {dateRangeLabel}");
+        var editionLabel = isDaily ? "Daily News Recap" : "Weekly News Recap";
+        var timeframePhrase = isDaily ? "today" : "this week";
+        sb.AppendLine($"You are the senior editor at News Stand NG writing the {editionLabel} edition intro and {(isDaily ? "Key Newsmakers Today" : "Prominent Personalities")} spotlights.");
+        sb.AppendLine($"Edition {(isDaily ? "Date" : "Week")}: {periodLabel}");
         sb.AppendLine("Return ONLY valid JSON matching this schema:");
-        sb.AppendLine("""
+        sb.AppendLine($$"""
         {
           "title": "SEO title <= 60 chars",
           "metaDescription": "120-155 char SEO meta description",
-          "editorialIntro": "2-3 sentence original editorial intro weaving the week's biggest themes",
+          "editorialIntro": "2-3 sentence original editorial intro weaving the biggest themes {{timeframePhrase}}",
           "personalities": [
             {
               "name": "exact input name",
               "roleOrTitle": "concise public role/title",
-              "whatHappened": "1-2 sentences on why they shaped the news this week",
+              "whatHappened": "1-2 sentences on why they shaped the news {{timeframePhrase}}",
               "whereItWent": "1 sentence on where their story stands",
               "scriptSegment": "short broadcast narration"
             }
@@ -1637,8 +2127,8 @@ public partial class RecapService(
         }
 
         var raw = await CallGeminiRawAsync(
-            auditId: "weekly-recap-edition",
-            auditTitle: $"Weekly Recap Edition ({dateRangeLabel})",
+            auditId: isDaily ? "daily-recap-edition" : "weekly-recap-edition",
+            auditTitle: $"{editionLabel} ({periodLabel})",
             prompt: sb.ToString(),
             apiKey: apiKey,
             model: model,
@@ -1773,22 +2263,36 @@ public partial class RecapService(
     }
 
     private static EditionSynthesisResult BuildDeterministicEditionSynthesis(
-        string dateRangeLabel,
+        string periodLabel,
         Dictionary<string, List<StoryCandidate>> selectedByCategory,
-        List<PersonalityCandidate> personalities)
+        List<PersonalityCandidate> personalities,
+        bool isDaily = false)
     {
         var totalStories = selectedByCategory.Values.Sum(v => v.Count);
         var topCategories = string.Join(", ", selectedByCategory.Keys.Take(4));
-        var multiWeekCount = selectedByCategory.Values.SelectMany(v => v).Count(s => s.IsMultiWeekThread);
+        var continuingCount = selectedByCategory.Values.SelectMany(v => v).Count(s => s.IsMultiWeekThread);
 
-        var title = $"Nigeria Weekly News Recap: {dateRangeLabel}";
+        if (isDaily)
+        {
+            var dailyTitle = $"Nigeria Daily News Recap: {periodLabel}";
+            var dailyMeta = TrimToLength(
+                $"Today's Nigerian news digest ({periodLabel}): {totalStories} top developments across {topCategories}, plus {personalities.Count} key newsmakers.",
+                155);
+            var dailyIntro = totalStories > 0
+                ? $"Today's News Stand NG Daily Recap ({periodLabel}) rounds up {totalStories} major developments across {topCategories}, including {continuingCount} developing multi-day threads, alongside {personalities.Count} key newsmakers shaping today's headlines."
+                : $"Daily editorial recap for {periodLabel} compiled by the News Stand NG Editorial Desk.";
+
+            return new EditionSynthesisResult(dailyTitle, dailyMeta, dailyIntro, []);
+        }
+
+        var title = $"Nigeria Weekly News Recap: {periodLabel}";
         var metaDesc = TrimToLength(
-            $"Original weekly synthesis of {totalStories} major Nigerian & international story arcs across {topCategories} ({dateRangeLabel}), plus {personalities.Count} prominent personalities.",
+            $"Original weekly synthesis of {totalStories} major Nigerian & international story arcs across {topCategories} ({periodLabel}), plus {personalities.Count} prominent personalities.",
             155);
 
         var intro = totalStories > 0
-            ? $"This week's News Stand NG editorial recap ({dateRangeLabel}) tracks {totalStories} major stories across {topCategories}, including {multiWeekCount} developing multi-week threads traced back up to 14 days, alongside {personalities.Count} key personalities shaping the national conversation."
-            : $"Weekly editorial recap for {dateRangeLabel} compiled by the News Stand NG Editorial Desk.";
+            ? $"This week's News Stand NG editorial recap ({periodLabel}) tracks {totalStories} major stories across {topCategories}, including {continuingCount} developing multi-week threads traced back up to 14 days, alongside {personalities.Count} key personalities shaping the national conversation."
+            : $"Weekly editorial recap for {periodLabel} compiled by the News Stand NG Editorial Desk.";
 
         return new EditionSynthesisResult(title, metaDesc, intro, []);
     }
@@ -1834,7 +2338,8 @@ public partial class RecapService(
         string title,
         string intro,
         List<WeeklyRecapItem> items,
-        List<WeeklyRecapPersonality> personalities)
+        List<WeeklyRecapPersonality> personalities,
+        bool isDaily = false)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"Welcome to News Stand NG. {title}.");
@@ -1853,7 +2358,7 @@ public partial class RecapService(
 
         if (personalities.Count > 0)
         {
-            sb.AppendLine("Personalities who shaped the week:");
+            sb.AppendLine(isDaily ? "Key newsmakers today:" : "Personalities who shaped the week:");
             foreach (var p in personalities.OrderBy(x => x.Rank))
             {
                 sb.AppendLine(!string.IsNullOrWhiteSpace(p.ScriptSegment) ? p.ScriptSegment : $"{p.Name}. {p.WhatHappened} {p.WhereItWent}");
@@ -1908,10 +2413,42 @@ public partial class RecapService(
         if (systemSettings is not null)
         {
             var hours = await systemSettings.GetIntSettingAsync("Recap:ReviewWindowHours", DefaultReviewWindowHours, ct);
-            if (hours is >= 1 and <= 72) return hours;
+            if (hours is >= 0 and <= 72) return hours;
         }
         return DefaultReviewWindowHours;
     }
+
+    private async Task<int> GetDailyReviewWindowHoursAsync(CancellationToken ct)
+    {
+        if (systemSettings is not null)
+        {
+            var hours = await systemSettings.GetIntSettingAsync("Recap:DailyReviewWindowHours", DefaultDailyReviewWindowHours, ct);
+            if (hours is >= 0 and <= 24) return hours;
+        }
+
+        var cfg = config["Recap:DailyReviewWindowHours"] ?? config["Recap__DailyReviewWindowHours"];
+        if (int.TryParse(cfg, out var parsed) && parsed is >= 0 and <= 24) return parsed;
+        return DefaultDailyReviewWindowHours;
+    }
+
+    private async Task<string> GetDailyComicModeAsync(CancellationToken ct)
+    {
+        if (systemSettings is not null)
+        {
+            try
+            {
+                var dyn = await systemSettings.GetSettingAsync("Recap:DailyComicMode", null, ct);
+                if (!string.IsNullOrWhiteSpace(dyn)) return RecapComicMode.Normalize(dyn);
+            }
+            catch { }
+        }
+
+        var cfg = config["Recap:DailyComicMode"] ?? config["Recap__DailyComicMode"] ?? Environment.GetEnvironmentVariable("RECAP_DAILY_COMIC_MODE");
+        return RecapComicMode.Normalize(cfg);
+    }
+
+    private static string NormalizeStoredCadence(string? cadence) =>
+        string.IsNullOrWhiteSpace(cadence) ? RecapCadence.Weekly : RecapCadence.Normalize(cadence);
 
     private async Task<string?> ResolveGeminiApiKeyAsync(CancellationToken ct)
     {
@@ -2122,7 +2659,8 @@ public partial class RecapService(
             recap.PublishedAtUtc,
             recap.UpdatedAtUtc,
             grouped,
-            personalities);
+            personalities,
+            NormalizeStoredCadence(recap.Cadence));
     }
 
     [GeneratedRegex(@"<.*?>")]

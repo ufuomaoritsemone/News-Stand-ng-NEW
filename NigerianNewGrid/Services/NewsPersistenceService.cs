@@ -122,15 +122,36 @@ public class NewsPersistenceService(
         try
         {
             var db = await GetDbAsync(cancellationToken);
-            var cutoff = DateTime.UtcNow.AddDays(-days);
+            var now = DateTime.UtcNow;
+            var cutoff = now.AddDays(-days);
 
             var query = db.Table<CachedStoryEntity>()
-                .Where(e => e.PublishedAt >= cutoff)
+                .Where(e => !e.IsSponsored && e.PublishedAt >= cutoff)
                 .OrderByDescending(e => e.PublishedAt);
 
             var entities = maxTotalStories > 0
                 ? await query.Take(maxTotalStories).ToListAsync()
                 : await query.ToListAsync();
+
+            // Always include active cached sponsored campaigns regardless of PublishedAt age
+            var activeSponsors = await db.Table<CachedStoryEntity>()
+                .Where(e => e.IsSponsored && (e.CampaignExpiresAt == null || e.CampaignExpiresAt > now))
+                .OrderByDescending(e => e.IsPinned)
+                .ThenByDescending(e => e.PriorityWeight)
+                .ThenByDescending(e => e.PublishedAt)
+                .ToListAsync();
+
+            if (activeSponsors.Count > 0)
+            {
+                var existingIds = new HashSet<string>(entities.Select(e => e.Id), StringComparer.OrdinalIgnoreCase);
+                foreach (var sponsor in activeSponsors)
+                {
+                    if (existingIds.Add(sponsor.Id))
+                    {
+                        entities.Insert(0, sponsor);
+                    }
+                }
+            }
 
             if (entities.Count == 0)
                 return [];
@@ -304,11 +325,13 @@ public class NewsPersistenceService(
         try
         {
             var db = await GetDbAsync(cancellationToken);
-            var cutoff = DateTime.UtcNow.AddDays(-retentionDays);
+            var now = DateTime.UtcNow;
+            var cutoff = now.AddDays(-retentionDays);
 
-            // Delete non-bookmarked stories older than retention cutoff
+            // Delete non-bookmarked organic stories and expired sponsored campaigns older than retention cutoff
             var deleted = await db.Table<CachedStoryEntity>()
-                .DeleteAsync(s => s.PublishedAt < cutoff && !s.IsBookmarked);
+                .DeleteAsync(s => s.PublishedAt < cutoff && !s.IsBookmarked &&
+                                  (!s.IsSponsored || (s.CampaignExpiresAt != null && s.CampaignExpiresAt <= now)));
 
             if (deleted > 0)
             {

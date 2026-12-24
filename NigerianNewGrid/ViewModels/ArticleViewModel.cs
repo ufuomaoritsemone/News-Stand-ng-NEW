@@ -873,11 +873,24 @@ public partial class ArticleViewModel : ObservableObject
     {
         try
         {
-            var sponsored = await _apiClient.GetSponsoredArticlesAsync(platform: "Mobile", cancellationToken: ct);
+            var sponsored = await _apiClient.GetSponsoredArticlesAsync(
+                platform: "Mobile",
+                activeOnly: true,
+                cancellationToken: ct);
 
-            var header = sponsored.FirstOrDefault(s => string.Equals(s.PlacementZone, "InArticle_Header", StringComparison.OrdinalIgnoreCase));
-            var mid = sponsored.FirstOrDefault(s => string.Equals(s.PlacementZone, "InArticle_MidContent", StringComparison.OrdinalIgnoreCase));
-            var footer = sponsored.FirstOrDefault(s => string.Equals(s.PlacementZone, "InArticle_Footer", StringComparison.OrdinalIgnoreCase));
+            var active = sponsored
+                .Where(s => s.IsActiveSponsor &&
+                            (string.IsNullOrWhiteSpace(s.TargetPlatform) ||
+                             s.TargetPlatform.Equals("All", StringComparison.OrdinalIgnoreCase) ||
+                             s.TargetPlatform.Equals("Mobile", StringComparison.OrdinalIgnoreCase)))
+                .OrderByDescending(s => s.IsPinned)
+                .ThenByDescending(s => s.PriorityWeight)
+                .ThenByDescending(s => s.PublishedAt ?? DateTime.MinValue)
+                .ToList();
+
+            var header = active.FirstOrDefault(s => string.Equals(s.PlacementZone, "InArticle_Header", StringComparison.OrdinalIgnoreCase));
+            var mid = active.FirstOrDefault(s => string.Equals(s.PlacementZone, "InArticle_MidContent", StringComparison.OrdinalIgnoreCase));
+            var footer = active.FirstOrDefault(s => string.Equals(s.PlacementZone, "InArticle_Footer", StringComparison.OrdinalIgnoreCase));
 
             MainThread.BeginInvokeOnMainThread(() =>
             {
@@ -920,18 +933,38 @@ public partial class ArticleViewModel : ObservableObject
         }
 
         var targetUrl = !string.IsNullOrWhiteSpace(sponsor.SponsorUrl) ? sponsor.SponsorUrl.Trim() : sponsor.Url?.Trim();
-        if (string.IsNullOrWhiteSpace(targetUrl)) return;
-
-        if (Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri))
+        if (!string.IsNullOrWhiteSpace(targetUrl) && Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri))
         {
             try
             {
                 await Launcher.Default.OpenAsync(uri);
+                return;
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Failed to open sponsor URL {Url}", targetUrl);
             }
+        }
+
+        // Fallback: open native sponsored PR view when no external landing URL was configured
+        if (!string.IsNullOrWhiteSpace(sponsor.Content) || !string.IsNullOrWhiteSpace(sponsor.Summary))
+        {
+            var navParams = Models.ArticleNavigationParams.FromBriefingItem(
+                sponsor,
+                isSponsored: true,
+                sponsorName: sponsor.SponsorName) with
+            {
+                Url = string.Empty
+            };
+            await MainThread.InvokeOnMainThreadAsync(async () =>
+            {
+                var nav = Shell.Current?.Navigation
+                    ?? Application.Current?.Windows.FirstOrDefault()?.Page?.Navigation;
+                if (nav != null)
+                {
+                    await nav.PushAsync(new ArticleWebPage(navParams));
+                }
+            });
         }
     }
 
